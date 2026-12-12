@@ -4,7 +4,7 @@
  * per-user `connections` collection (see src/bot/core/connections.ts).
  *
  * Usage:
- *   node -r ts-node/register -r tsconfig-paths/register tools/migrate-kasumi-connections.ts \
+ *   node --import tsx tools/migrate-kasumi-connections.ts \
  *       --source-collection <name> [--source-db <db>] [--target-db <db>] [--dry-run] [--cleanup-secrets]
  *
  * --source-db / --target-db default to `database::mongo.databaseName`.
