@@ -1,18 +1,23 @@
 {
-    "database::mongo.connectionString": "mongodb://localhost:27017",
-    "database::mongo.databaseName": "saltbot",
+    // Copy to config.json5 and replace these fictional examples before use.
+    "database::mongo.connectionString": "mongodb://127.0.0.1:27017",
+    "database::mongo.databaseName": "saltbot_example",
 
-    "maimai::maishift.apiKey": "",
-    "maimai::lxns.token": "",
-    "maimai::divingFish.token": "",
+    // Set unused tracker credentials to "" to disable their optional commands.
+    "maimai::lxns.token": "example-lxns-token",
+    "maimai::divingFish.token": "example-diving-fish-token",
+    "maimai::maishift.apiKey": "msk_example_maishift_key",
 
-    "maimai::config.useLocalDatabase": false,
-    "maimai::config.localDatabasePath": "",
+    "maimai::config.useLocalDatabase": true,
+    "maimai::config.localDatabasePath": "/path/to/maimai-songs-database",
 
-    "discord::auth.clientId": "",
-    "discord::auth.token": "",
-    "discord::auth.clientSecret": "",
+    "maimai::config.useLocalOtogedbDatabase": true,
+    "maimai::config.otogedbDatabasePath": "/path/to/otoge-db",
 
-    "webui::config.baseUrl": "http://localhost:19342",
-    "webui::config.sessionSecret": "",
+    "discord::auth.clientId": "123456789012345678",
+    "discord::auth.token": "example.discord.bot-token",
+    "discord::auth.clientSecret": "example-discord-client-secret",
+
+    "webui::config.baseUrl": "https://saltbot.example.com",
+    "webui::config.sessionSecret": "example-only-replace-with-a-random-secret",
 }
