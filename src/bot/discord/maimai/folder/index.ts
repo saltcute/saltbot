@@ -14,7 +14,6 @@ import { type Folder, FolderPainter, type MaimaiScoreAdapter } from "maidraw/mai
 import { MaimaiDxNetAdapter, MaimaiDxNetEngAdapter } from "maidraw-gcm-net-adapter/maimai";
 import { KamaiTachiScoreAdapter } from "maidraw-kamai-tachi-adapter/maimai";
 import { LxnsScoreAdapter } from "maidraw-lxns-adapter/maimai";
-import { MaishiftScoreAdapter } from "maidraw-maishift-adapter/maimai";
 import sharp from "sharp";
 import { getConfig } from "@/bot/core/config";
 import { Connections } from "@/bot/core/connections";
@@ -23,6 +22,7 @@ import { Util } from "@/bot/util/index";
 import { ResultTypes } from "@/bot/util/telemetry/type";
 import { localizedChoices } from "../../options";
 import { database, otogedb, otogedbIntl } from "../database";
+import { maishift, maishiftEnabled } from "../maishift";
 import { GOALS } from "./goals";
 import { findFolder, getFolder, getFolderChoices, getVariants, searchFolders } from "./registry";
 import { resolveFolder } from "./resolve";
@@ -35,7 +35,6 @@ const lxns = new LxnsScoreAdapter({
     database,
 });
 const kamai = new KamaiTachiScoreAdapter({ database });
-const maishift = new MaishiftScoreAdapter(database);
 const gcmNet = new MaimaiDxNetAdapter({ database: otogedb });
 const gcmNetIntl = new MaimaiDxNetEngAdapter({ database: otogedbIntl });
 
@@ -80,7 +79,9 @@ export class FolderCommand {
     /**
      * When no source is chosen, the first tracker the user has linked is used, in this order.
      */
-    static readonly DEFAULT_TRACKER_ORDER: Tracker[] = ["kamai", "maishift", "lxns", "gcm-net", "gcm-net-intl"];
+    static readonly DEFAULT_TRACKER_ORDER: Tracker[] = maishiftEnabled
+        ? ["kamai", "maishift", "lxns", "gcm-net", "gcm-net-intl"]
+        : ["kamai", "lxns", "gcm-net", "gcm-net-intl"];
 
     static getChoices<T>(payload: unknown, choices: T[], defaults: T): T {
         if (choices.includes(payload as T)) return payload as T;
@@ -325,7 +326,7 @@ export class FolderCommand {
 
     static readonly sources = [
         { name: "Kamaitachi", value: "kamai" },
-        { name: "Maishift", value: "maishift" },
+        ...(maishiftEnabled ? [{ name: "Maishift", value: "maishift" }] : []),
         {
             name: "LXNS",
             value: "lxns",

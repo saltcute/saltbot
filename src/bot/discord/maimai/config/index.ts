@@ -4,6 +4,7 @@ import { Best50ChartCommand } from "../b50";
 import { ChartQueryCommand } from "../chart";
 import { FolderCommand } from "../folder";
 import { Level50ChartCommand } from "../level50";
+import { maishiftEnabled } from "../maishift";
 
 export const ConfigCommand = new ConfigMenu("mai", () => {
     const { theme, version, region, source, useProfilePicture, showRecentUpscore } = ConfigOptions;
@@ -24,7 +25,7 @@ export const ConfigCommand = new ConfigMenu("mai", () => {
             nameLocalizations: { "zh-CN": "水鱼查分器" },
             options: [b50Theme],
         },
-        { value: "maishift", name: "Maishift", options: [b50Theme, useProfilePicture] },
+        maishiftEnabled && { value: "maishift", name: "Maishift", options: [b50Theme, useProfilePicture] },
     ];
     return {
         title: { name: "maimai DX defaults", nameLocalizations: { "zh-CN": "舞萌DX 默认设置", "zh-TW": "maimai DX 預設設定" } },

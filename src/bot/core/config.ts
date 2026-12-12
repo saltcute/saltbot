@@ -3,6 +3,7 @@ import path from "node:path";
 import JSON5 from "json5";
 
 export interface BotConfig {
+    "maimai::maishift.apiKey"?: string;
     "maimai::lxns.token": string;
     "maimai::divingFish.token": string;
 

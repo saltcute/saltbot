@@ -10,7 +10,6 @@ import type { DataOrError } from "maidraw";
 import { ChartPainter, type MaimaiScoreAdapter } from "maidraw/maimai";
 import { KamaiTachiScoreAdapter } from "maidraw-kamai-tachi-adapter/maimai";
 import { LxnsScoreAdapter } from "maidraw-lxns-adapter/maimai";
-import { MaishiftScoreAdapter } from "maidraw-maishift-adapter/maimai";
 import TSV from "tsv";
 import upath from "upath";
 import { getConfig } from "@/bot/core/config";
@@ -20,6 +19,7 @@ import { Util } from "@/bot/util/index";
 import { ResultTypes } from "@/bot/util/telemetry/type";
 import { best50Theme, chartSource, chartSubcommand, localizedChoices } from "../../options";
 import { database } from "../database";
+import { maishift, maishiftEnabled } from "../maishift";
 
 const painter = new ChartPainter(database);
 
@@ -41,7 +41,7 @@ export class ChartQueryCommand {
         const saved = await Preferences.get(interaction.user.id, { game: "mai", command: "chart" });
         const tracker = this.getChoices<"kamai" | "maishift" | "lxns" | "divingfish" | "none">(
             interaction.options.getString("source", false) ?? saved.source,
-            ["kamai", "maishift", "lxns", "none"],
+            maishiftEnabled ? ["kamai", "maishift", "lxns", "none"] : ["kamai", "lxns", "none"],
             "kamai",
         );
         const theme = interaction.options.getString("theme", false) || Preferences.pick(saved.theme, this.themes) || this.DEFAULT_THEME;
@@ -65,7 +65,7 @@ export class ChartQueryCommand {
                 source = new KamaiTachiScoreAdapter({ database });
                 break;
             case "maishift":
-                source = new MaishiftScoreAdapter(database);
+                source = maishift;
                 break;
             case "lxns":
                 source = new LxnsScoreAdapter({
@@ -265,7 +265,7 @@ export class ChartQueryCommand {
 
     static readonly sources = [
         { name: "Kamaitachi", value: "kamai" },
-        { name: "Maishift", value: "maishift" },
+        ...(maishiftEnabled ? [{ name: "Maishift", value: "maishift" }] : []),
         {
             name: "LXNS",
             value: "lxns",

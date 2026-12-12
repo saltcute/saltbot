@@ -4,7 +4,6 @@ import { Best50Painter } from "maidraw/maimai";
 import { MaimaiDxNetAdapter, MaimaiDxNetEngAdapter } from "maidraw-gcm-net-adapter/maimai";
 import { KamaiTachiScoreAdapter } from "maidraw-kamai-tachi-adapter/maimai";
 import { LxnsScoreAdapter } from "maidraw-lxns-adapter/maimai";
-import { MaishiftScoreAdapter } from "maidraw-maishift-adapter/maimai";
 import { getConfig } from "@/bot/core/config";
 import { Connections } from "@/bot/core/connections";
 import { Preferences } from "@/bot/core/preferences";
@@ -23,13 +22,13 @@ import {
 } from "../../options";
 import { database, otogedb, otogedbIntl } from "../database";
 import { LinkUserCommand } from "../link";
+import { maishift, maishiftEnabled } from "../maishift";
 
 const lxns = new LxnsScoreAdapter({
     auth: getConfig("maimai::lxns.token"),
     database,
 });
 const kamai = new KamaiTachiScoreAdapter({ database });
-const maishift = new MaishiftScoreAdapter(database);
 const gcmNet = new MaimaiDxNetAdapter({ database: otogedb });
 const gcmNetIntl = new MaimaiDxNetEngAdapter({ database: otogedbIntl });
 // const divingfish = new MaiDraw.Maimai.Adapters.DivingFish({
@@ -1058,22 +1057,26 @@ export class Best50ChartCommand {
                     .addUserOption(best50User())
                     .addStringOption(best50Theme().setAutocomplete(true)),
             );
-        group.addSubcommand((subcommand) =>
-            subcommand
-                .setName("maishift")
-                .setDescription("Get best 50 scores from Maishift.")
-                .setDescriptionLocalizations({ "zh-CN": "从 Maishift 获取 b50 信息。", "zh-TW": "從 Maishift 獲取 Best 50 資料。" })
-                .addStringOption(maishiftUsername())
-                .addUserOption(best50User())
-                .addStringOption(best50Theme().setAutocomplete(true))
-                .addBooleanOption((option) =>
-                    option
-                        .setName("use_profile_picture")
-                        .setNameLocalizations({ "zh-CN": "使用头像", "zh-TW": "使用個人資料圖像" })
-                        .setDescription("Use your profile picture from Maishift.")
-                        .setDescriptionLocalizations({ "zh-CN": "使用你在 Maishift 上的头像。", "zh-TW": "使用您在 Maishift 上的個人資料圖像。" }),
-                ),
-        );
+        if (maishiftEnabled)
+            group.addSubcommand((subcommand) =>
+                subcommand
+                    .setName("maishift")
+                    .setDescription("Get best 50 scores from Maishift.")
+                    .setDescriptionLocalizations({ "zh-CN": "从 Maishift 获取 b50 信息。", "zh-TW": "從 Maishift 獲取 Best 50 資料。" })
+                    .addStringOption(maishiftUsername())
+                    .addUserOption(best50User())
+                    .addStringOption(best50Theme().setAutocomplete(true))
+                    .addBooleanOption((option) =>
+                        option
+                            .setName("use_profile_picture")
+                            .setNameLocalizations({ "zh-CN": "使用头像", "zh-TW": "使用個人資料圖像" })
+                            .setDescription("Use your profile picture from Maishift.")
+                            .setDescriptionLocalizations({
+                                "zh-CN": "使用你在 Maishift 上的头像。",
+                                "zh-TW": "使用您在 Maishift 上的個人資料圖像。",
+                            }),
+                    ),
+            );
         return group;
     }
 

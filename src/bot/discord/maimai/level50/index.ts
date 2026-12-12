@@ -12,7 +12,6 @@ import { BaseError, type DataOrError } from "maidraw";
 import { Level50Painter } from "maidraw/maimai";
 import { KamaiTachiScoreAdapter } from "maidraw-kamai-tachi-adapter/maimai";
 import { LxnsScoreAdapter } from "maidraw-lxns-adapter/maimai";
-import { MaishiftScoreAdapter } from "maidraw-maishift-adapter/maimai";
 import { getConfig } from "@/bot/core/config";
 import { Connections } from "@/bot/core/connections";
 import { Preferences } from "@/bot/core/preferences";
@@ -22,13 +21,13 @@ import { linkPrompt } from "../../link-prompt";
 import { kamaiProfilePicture, kamaiUser, localizedChoices } from "../../options";
 import { database } from "../database";
 import { LinkUserCommand } from "../link";
+import { maishift } from "../maishift";
 
 const lxns = new LxnsScoreAdapter({
     auth: getConfig("maimai::lxns.token"),
     database,
 });
 const kamai = new KamaiTachiScoreAdapter({ database });
-const maishift = new MaishiftScoreAdapter(database);
 // const divingfish = new MaiDraw.Maimai.Adapters.DivingFish({
 //     auth: getConfig("maimai::divingFish.token"),
 // });
