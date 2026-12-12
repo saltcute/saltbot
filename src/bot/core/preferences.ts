@@ -70,6 +70,11 @@ export class Preferences {
         return typeof value === "string" && choices.some((choice) => choice.value === value) ? value : undefined;
     }
 
+    /** Each command lists its themes newest first. Score versions do not determine presentation. */
+    static theme(requested: string | null, saved: PreferenceValue | undefined, themes: readonly { value: string }[]): string {
+        return requested || Preferences.pick(saved, themes) || themes[0].value;
+    }
+
     static flag(value: PreferenceValue | undefined): boolean | undefined {
         return typeof value === "boolean" ? value : undefined;
     }

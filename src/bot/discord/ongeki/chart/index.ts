@@ -31,7 +31,6 @@ export class ChartQueryCommand {
         else return defaults;
     }
 
-    static readonly DEFAULT_THEME = "jp-refresh";
     static readonly execute = async (interaction: ChatInputCommandInteraction) => {
         await interaction.deferReply();
 
@@ -43,7 +42,7 @@ export class ChartQueryCommand {
             ["refresh", "classic"],
             this.DEFAULT_RATING_ALOGRITHM,
         );
-        const theme = interaction.options.getString("theme", false) || Preferences.pick(saved.theme, this.themes) || this.DEFAULT_THEME;
+        const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
         // const region = this.getChoices<"DX" | "EX" | "CN">(
         //     interaction.options.getString("region", false),
         //     ["DX", "EX", "CN"],

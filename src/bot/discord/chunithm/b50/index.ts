@@ -27,26 +27,11 @@ const otogeDbPainter = new BestPainter(otogedb);
 const otogeDbIntlPainter = new BestPainter(otogedbIntl);
 
 export class Best50ChartCommand {
-    private static readonly AVAILABLE_VERSION_THEME = [
-        "jp-mate",
-        "jp-xversex",
-        "jp-xverse",
-        "jp-verse",
-        "jp-luminousplus",
-        "jp-luminous",
-        "jp-paradiselost",
-    ];
     private static readonly DEFAULT_VERSION_BY_TRACKER = {
         kamai: "jp-verse",
         "lxns-chuni": "cn-2025",
         "gcm-net": "jp-mate",
         "gcm-net-intl": "jp-xversex",
-    };
-    private static readonly DEFAULT_THEME_BY_TRACKER = {
-        kamai: "jp-verse-landscape",
-        "lxns-chuni": "jp-verse-landscape",
-        "gcm-net": "jp-mate-landscape",
-        "gcm-net-intl": "jp-xversex-landscape",
     };
     private static readonly DEFAULT_USE_TRACKER_PROFILE_PICTURE = true;
     private static readonly DEFAULT_RATING_ALOGRITHM = "new";
@@ -134,12 +119,8 @@ export class Best50ChartCommand {
                 : requestedType === "new"
                   ? "new"
                   : this.DEFAULT_VERSION_RATING_ALOGRITHM_MAP[version] || this.DEFAULT_RATING_ALOGRITHM;
-        const theme =
-            (interaction.options.getString("theme", false) ||
-                Preferences.pick(saved.theme, this.themes) ||
-                (version && this.AVAILABLE_VERSION_THEME.includes(version) ? `${version}-landscape` : this.DEFAULT_THEME_BY_TRACKER[tracker])) +
-            "-" +
-            type;
+        const baseTheme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
+        const theme = `${baseTheme}-${type}`;
         const pfpOption = interaction.options.getBoolean("use_profile_picture", false);
         const useProfilePicture = pfpOption ?? Preferences.flag(saved.use_profile_picture) ?? this.DEFAULT_USE_TRACKER_PROFILE_PICTURE;
         let username: string | null = null;

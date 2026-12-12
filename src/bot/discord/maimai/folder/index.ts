@@ -75,7 +75,6 @@ const MAX_FOLDER_HEIGHT = 14000;
 const MAX_PNG_SIZE = 8 * 1024 * 1024;
 
 export class FolderCommand {
-    static readonly DEFAULT_THEME = "jp-magical";
     /**
      * When no source is chosen, the first tracker the user has linked is used, in this order.
      */
@@ -103,7 +102,7 @@ export class FolderCommand {
             return ResultTypes.INVALID_INPUT;
         }
         const saved = await Preferences.get(interaction.user.id, { game: "mai", command: "folder" });
-        const theme = interaction.options.getString("theme", false) || Preferences.pick(saved.theme, this.themes) || this.DEFAULT_THEME;
+        const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
 
         const requested = interaction.options.getString("source", false) ?? Preferences.pick(saved.source, this.sources) ?? null;
         let tracker: Tracker | "none";

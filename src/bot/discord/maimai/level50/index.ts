@@ -35,19 +35,13 @@ const kamai = new KamaiTachiScoreAdapter({ database });
 const painter = new Level50Painter(database);
 
 export class Level50ChartCommand {
-    // private static readonly AVAILABLE_VERSION_THEME = ["jp-finale", "jp-buddies", "jp-buddiesplus", "jp-prism", "jp-prismplus", "jp-circle"];
-    // private static readonly DEFAULT_VERSION = "jp-prismplus";
-    private static readonly DEFAULT_THEME = "jp-magical-portrait";
     private static readonly DEFAULT_USE_TRACKER_PROFILE_PICTURE = true;
 
     static readonly execute = async (interaction: ChatInputCommandInteraction) => {
         let result: DataOrError<Buffer>,
             useBrainrot = false;
         const saved = await Preferences.get(interaction.user.id, { game: "mai", command: "level50" });
-        const theme =
-            interaction.options.getString("theme", false) ||
-            Preferences.pick(saved.theme, this.themes) ||
-            (Util.isAprilFools() ? "salt-2026-portrait" : this.DEFAULT_THEME);
+        const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
         const level = interaction.options.getNumber("level", true);
         if (level < 1 || level > 15) {
             await interaction.reply({

@@ -19,14 +19,9 @@ const painter = new Best50Painter(database);
 const otogedbPainter = new Best50Painter(otogedb);
 
 export class Best50ChartCommand {
-    private static readonly AVAILABLE_VERSION_THEME = ["jp-refresh", "jp-brightmemory"];
     private static readonly DEFAULT_VERSION_BY_TRACKER = {
         kamai: "jp-brightmemoryact3",
         "gcm-net": "jp-refreshact2",
-    };
-    private static readonly DEFAULT_THEME_BY_TRACKER = {
-        kamai: "jp-brightmemory-landscape",
-        "gcm-net": "jp-refresh-landscape",
     };
     private static readonly DEFAULT_USE_TRACKER_PROFILE_PICTURE = true;
     private static readonly DEFAULT_RATING_ALOGRITHM_BY_TRACKER = {
@@ -66,7 +61,6 @@ export class Best50ChartCommand {
             interaction.options.getString("version", false) ||
             Preferences.pick(saved.version, this.versions) ||
             this.DEFAULT_VERSION_BY_TRACKER[tracker];
-        const themeVersion = version.includes("act") ? version.replace(/act[1-3]/, "") : version;
         const requestedType = interaction.options.getString("type", false) || Preferences.pick(saved.type, this.types);
         const type =
             requestedType === "classic"
@@ -75,15 +69,8 @@ export class Best50ChartCommand {
                   ? "refresh"
                   : this.DEFAULT_VERSION_RATING_ALOGRITHM_MAP[version] || this.DEFAULT_RATING_ALOGRITHM_BY_TRACKER[tracker];
 
-        const theme =
-            (interaction.options.getString("theme", false) ||
-                Preferences.pick(saved.theme, this.themes) ||
-                (themeVersion && this.AVAILABLE_VERSION_THEME.includes(themeVersion)
-                    ? `${themeVersion}-landscape`
-                    : this.DEFAULT_THEME_BY_TRACKER[tracker])) +
-            "-" +
-            type;
-
+        const baseTheme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
+        const theme = `${baseTheme}-${type}`;
         const pfpOption = interaction.options.getBoolean("use_profile_picture", false);
         const useProfilePicture = pfpOption ?? Preferences.flag(saved.use_profile_picture) ?? this.DEFAULT_USE_TRACKER_PROFILE_PICTURE;
         switch (tracker) {

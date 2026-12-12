@@ -33,7 +33,6 @@ export class ChartQueryCommand {
         else return defaults;
     }
 
-    static readonly DEFAULT_THEME = "jp-magical";
     static readonly execute = async (interaction: ChatInputCommandInteraction) => {
         await interaction.deferReply();
 
@@ -44,7 +43,7 @@ export class ChartQueryCommand {
             maishiftEnabled ? ["kamai", "maishift", "lxns", "none"] : ["kamai", "lxns", "none"],
             "kamai",
         );
-        const theme = interaction.options.getString("theme", false) || Preferences.pick(saved.theme, this.themes) || this.DEFAULT_THEME;
+        const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
         const region = this.getChoices<"DX" | "EX" | "CN">(
             interaction.options.getString("region", false) ?? saved.region,
             ["DX", "EX", "CN"],

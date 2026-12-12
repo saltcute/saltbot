@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Interaction, MessageFlags, SlashCommandBuilder, SlashCommandSubcommandBuilder, SlashCommandSubcommandGroupBuilder } from "discord.js";
+import { Preferences } from "@/bot/core/preferences";
 import { createCommandHandler } from "@/bot/discord/command-handler";
 import { linkPrompt } from "@/bot/discord/link-prompt";
 import { LinkUserCommand } from "@/bot/discord/maimai/link";
@@ -112,4 +113,12 @@ test("link buttons keep the custom IDs already used by Discord messages", () => 
         prompt.components[0].toJSON().components.map((button) => "custom_id" in button && button.custom_id),
         ["maimai::tracker.link.kamai.1234.player", "maimai::tracker.link.nocomment", "maimai::tracker.link.ignore.kamai.1234"],
     );
+});
+
+test("themes default to the newest choice unless explicitly selected or saved", () => {
+    const themes = [{ value: "latest" }, { value: "older" }];
+    assert.equal(Preferences.theme(null, undefined, themes), "latest");
+    assert.equal(Preferences.theme(null, "removed", themes), "latest");
+    assert.equal(Preferences.theme(null, "older", themes), "older");
+    assert.equal(Preferences.theme("latest", "older", themes), "latest");
 });

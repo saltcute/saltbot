@@ -40,19 +40,6 @@ const otogedbPainter = new Best50Painter(otogedb);
 const otogedbIntlPainter = new Best50Painter(otogedbIntl);
 
 export class Best50ChartCommand {
-    private static readonly AVAILABLE_VERSION_THEME = [
-        "jp-finale",
-        "jp-buddies",
-        "jp-buddiesplus",
-        "jp-prism",
-        "jp-prismplus",
-        "jp-circle",
-        "jp-circleplus",
-        "jp-magical",
-        "cn-2024",
-        "cn-2025",
-        "cn-2026",
-    ];
     private static readonly DEFAULT_VERSION_BY_TRACKER = {
         kamai: "jp-prismplus",
         lxns: "cn-2026",
@@ -60,14 +47,6 @@ export class Best50ChartCommand {
         maishift: "jp-circleplus",
         "gcm-net": "jp-magical",
         "gcm-net-intl": "jp-circleplus",
-    };
-    private static readonly DEFAULT_THEME_BY_TRACKER = {
-        kamai: "jp-prismplus-landscape",
-        lxns: "cn-2026-landscape",
-        divingfish: "cn-2026-landscape",
-        maishift: "jp-circleplus-landscape",
-        "gcm-net": "jp-magical-landscape",
-        "gcm-net-intl": "jp-circleplus-landscape",
     };
     private static readonly DEFAULT_USE_TRACKER_PROFILE_PICTURE = true;
 
@@ -97,14 +76,7 @@ export class Best50ChartCommand {
             interaction.options.getString("version", false) ||
             Preferences.pick(saved.version, this.versions) ||
             this.DEFAULT_VERSION_BY_TRACKER[tracker];
-        const theme =
-            interaction.options.getString("theme", false) ||
-            Preferences.pick(saved.theme, this.themes) ||
-            (Util.isAprilFools()
-                ? "salt-2026-landscape"
-                : version && this.AVAILABLE_VERSION_THEME.includes(version)
-                  ? `${version}-landscape`
-                  : this.DEFAULT_THEME_BY_TRACKER[tracker]);
+        const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
         const pfpOption = interaction.options.getBoolean("use_profile_picture", false);
         const useProfilePicture = pfpOption ?? Preferences.flag(saved.use_profile_picture) ?? this.DEFAULT_USE_TRACKER_PROFILE_PICTURE;
         const showRecentUpscore = interaction.options.getBoolean("show_recent_upscore", false) ?? Preferences.flag(saved.show_recent_upscore) ?? null;

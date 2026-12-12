@@ -100,16 +100,4 @@ Detail info: \`${Util.sanitizeString(error.type)}\` at \`${Util.sanitizeString(e
             await interaction.reply(msg);
         }
     }
-
-    static isAprilFools(): boolean {
-        const isAprilFools = (date: Date) => {
-            return date.getMonth() === 3 && date.getDate() === 1;
-        };
-
-        const late = new Date(new Date().toLocaleString("en-US", { timeZone: "Etc/GMT-14" })),
-            utc = new Date(new Date().toLocaleString("en-US", { timeZone: "Etc/GMT" })),
-            early = new Date(new Date().toLocaleString("en-US", { timeZone: "Etc/GMT+12" }));
-
-        return isAprilFools(late) || isAprilFools(utc) || isAprilFools(early);
-    }
 }
