@@ -117,12 +117,24 @@ test("link buttons keep the custom IDs already used by Discord messages", () => 
     );
 });
 
-test("themes default to the newest choice unless explicitly selected or saved", () => {
+test("commands without a version use the latest theme unless explicitly selected or saved", () => {
     const themes = [{ value: "latest" }, { value: "older" }];
     assert.equal(Preferences.theme(null, undefined, themes), "latest");
     assert.equal(Preferences.theme(null, "removed", themes), "latest");
     assert.equal(Preferences.theme(null, "older", themes), "older");
     assert.equal(Preferences.theme("latest", "older", themes), "latest");
+});
+
+test("Best 50 uses the matching version theme before falling back to the latest", () => {
+    const themes = [{ value: "jp-magical-landscape" }, { value: "jp-prism-landscape" }, { value: "jp-prism-portrait" }];
+    assert.equal(Preferences.theme(null, undefined, themes, "jp-prism"), "jp-prism-landscape");
+    assert.equal(Preferences.theme(null, "removed", themes, "jp-prism"), "jp-prism-landscape");
+    assert.equal(Preferences.theme(null, undefined, themes, "jp-festival"), "jp-magical-landscape");
+    assert.equal(Preferences.theme(null, "jp-prism-portrait", themes, "jp-prism"), "jp-prism-portrait");
+    assert.equal(Preferences.theme("jp-magical-landscape", "jp-prism-portrait", themes, "jp-prism"), "jp-magical-landscape");
+
+    const ongeki = [{ value: "jp-refresh-landscape" }, { value: "jp-brightmemory-landscape" }];
+    assert.equal(Preferences.theme(null, undefined, ongeki, "jp-brightmemoryact3"), "jp-brightmemory-landscape");
 });
 
 test("GCM chart scores use the regional song ID and preserve the selected rating mode", async () => {

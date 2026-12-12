@@ -70,9 +70,13 @@ export class Preferences {
         return typeof value === "string" && choices.some((choice) => choice.value === value) ? value : undefined;
     }
 
-    /** Each command lists its themes newest first. Score versions do not determine presentation. */
-    static theme(requested: string | null, saved: PreferenceValue | undefined, themes: readonly { value: string }[]): string {
-        return requested || Preferences.pick(saved, themes) || themes[0].value;
+    /** The first theme is the latest available fallback for this command. */
+    static theme(requested: string | null, saved: PreferenceValue | undefined, themes: readonly { value: string }[], version?: string): string {
+        const selected = requested || Preferences.pick(saved, themes);
+        if (selected) return selected;
+        // ONGEKI acts share their parent version's theme.
+        const base = version?.replace(/act\d+$/, "");
+        return (base && Preferences.pick(`${base}-landscape`, themes)) || themes[0].value;
     }
 
     static flag(value: PreferenceValue | undefined): boolean | undefined {

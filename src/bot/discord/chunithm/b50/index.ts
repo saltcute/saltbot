@@ -117,7 +117,7 @@ export class Best50ChartCommand {
                 : requestedType === "new"
                   ? "new"
                   : this.DEFAULT_VERSION_RATING_ALOGRITHM_MAP[version] || this.DEFAULT_RATING_ALOGRITHM;
-        const baseTheme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
+        const baseTheme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes, version);
         const theme = `${baseTheme}-${type}`;
         const pfpOption = interaction.options.getBoolean("use_profile_picture", false);
         const useProfilePicture = pfpOption ?? Preferences.flag(saved.use_profile_picture) ?? this.DEFAULT_USE_TRACKER_PROFILE_PICTURE;

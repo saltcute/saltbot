@@ -74,7 +74,7 @@ export class Best50ChartCommand {
             interaction.options.getString("version", false) ||
             Preferences.pick(saved.version, this.versions) ||
             this.DEFAULT_VERSION_BY_TRACKER[tracker];
-        const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
+        const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes, version);
         const pfpOption = interaction.options.getBoolean("use_profile_picture", false);
         const useProfilePicture = pfpOption ?? Preferences.flag(saved.use_profile_picture) ?? this.DEFAULT_USE_TRACKER_PROFILE_PICTURE;
         const showRecentUpscore = interaction.options.getBoolean("show_recent_upscore", false) ?? Preferences.flag(saved.show_recent_upscore) ?? null;
