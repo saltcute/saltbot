@@ -2,7 +2,7 @@ import { ConfigMenu, ConfigOptions } from "@/bot/util/config-ui";
 import { Best50ChartCommand } from "../b50";
 import { ChartQueryCommand } from "../chart";
 
-const menu = new ConfigMenu("geki", () => {
+export const ConfigCommand = new ConfigMenu("geki", () => {
     const { theme, version, type, source, useProfilePicture } = ConfigOptions;
     const b50Theme = theme(Best50ChartCommand.themes);
     return {
@@ -24,18 +24,10 @@ const menu = new ConfigMenu("geki", () => {
                 value: "chart",
                 name: "Chart",
                 nameLocalizations: { "zh-CN": "谱面详情", "zh-TW": "譜面資料" },
-                options: ChartQueryCommand.getCommand().length
+                options: ChartQueryCommand.enabled
                     ? [type(ChartQueryCommand.types), source(ChartQueryCommand.sources), theme(ChartQueryCommand.themes)]
                     : [],
             },
         ],
     };
 });
-
-export class ConfigCommand {
-    static readonly CHAT_COMMAND_HANDLER = menu.chatCommandHandler;
-    static readonly COMPONENT_HANDLER = menu.componentHandler;
-    static getCommand() {
-        return menu.getCommand();
-    }
-}

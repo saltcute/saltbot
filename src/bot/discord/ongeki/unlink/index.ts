@@ -1,13 +1,9 @@
+import { type ChatInputCommandInteraction, MessageFlags, SlashCommandSubcommandGroupBuilder } from "discord.js";
 import { Connections } from "@/bot/core/connections";
-import { Telemetry } from "@/bot/util/telemetry";
 import { ResultTypes } from "@/bot/util/telemetry/type";
 
 export class UnlinkUserCommand {
-    static readonly CHAT_COMMAND_HANDLER = Telemetry.discordMiddleware(async (interaction) => {
-        if (!interaction.isChatInputCommand()) return ResultTypes.IGNORED;
-        if (interaction.commandName !== "geki") return ResultTypes.IGNORED;
-        if (interaction.options.getSubcommandGroup() !== "unlink") return ResultTypes.IGNORED;
-
+    static readonly execute = async (interaction: ChatInputCommandInteraction) => {
         const tracker = interaction.options.getSubcommand();
         switch (tracker) {
             case "kamai":
@@ -15,45 +11,28 @@ export class UnlinkUserCommand {
                 await Connections.removeLink(interaction.user.id, tracker);
                 await interaction.reply({
                     content: `Your \`${tracker}\` account is now unlinked. `,
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                 });
                 break;
         }
 
         return ResultTypes.LINK_SUCCESS;
-    });
+    };
 
-    static getCommand() {
-        return [
-            {
-                type: 2,
-                name: "unlink",
-                description: "Unlink your ONGEKI account to your discord account.",
-                descriptionLocalizations: {
-                    "zh-CN": "取消绑定你的 音击 账号。",
-                    "zh-TW": "取消連結您的 音擊 使用者資料。",
-                },
-                options: [
-                    {
-                        type: 1,
-                        name: "gcm-net",
-                        description: "Unlink your オンゲキ-NET account.",
-                        descriptionLocalizations: {
-                            "zh-CN": "取消绑定你的 オンゲキ-NET 账号。",
-                            "zh-TW": "取消連結您的 オンゲキ-NET 使用者資料。",
-                        },
-                    },
-                    {
-                        type: 1,
-                        name: "kamai",
-                        description: "Unlink your Kamaitachi account.",
-                        descriptionLocalizations: {
-                            "zh-CN": "取消绑定你的 Kamaitachi 账号。",
-                            "zh-TW": "取消連結您的 Kamaitachi 使用者資料。",
-                        },
-                    },
-                ],
-            },
-        ];
-    }
+    static readonly data = new SlashCommandSubcommandGroupBuilder()
+        .setName("unlink")
+        .setDescription("Unlink your ONGEKI account to your discord account.")
+        .setDescriptionLocalizations({ "zh-CN": "取消绑定你的 音击 账号。", "zh-TW": "取消連結您的 音擊 使用者資料。" })
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName("gcm-net")
+                .setDescription("Unlink your オンゲキ-NET account.")
+                .setDescriptionLocalizations({ "zh-CN": "取消绑定你的 オンゲキ-NET 账号。", "zh-TW": "取消連結您的 オンゲキ-NET 使用者資料。" }),
+        )
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName("kamai")
+                .setDescription("Unlink your Kamaitachi account.")
+                .setDescriptionLocalizations({ "zh-CN": "取消绑定你的 Kamaitachi 账号。", "zh-TW": "取消連結您的 Kamaitachi 使用者資料。" }),
+        );
 }

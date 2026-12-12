@@ -3,7 +3,7 @@ import { ConfigMenu, ConfigOptions, type ConfigTracker } from "@/bot/util/config
 import { Best50ChartCommand } from "../b50";
 import { ChartQueryCommand } from "../chart";
 
-const menu = new ConfigMenu("chu", () => {
+export const ConfigCommand = new ConfigMenu("chu", () => {
     const { theme, version, type, source, useProfilePicture } = ConfigOptions;
     const b50Theme = theme(Best50ChartCommand.themes);
     const b50Trackers: (ConfigTracker | false)[] = [
@@ -29,18 +29,10 @@ const menu = new ConfigMenu("chu", () => {
                 value: "chart",
                 name: "Chart",
                 nameLocalizations: { "zh-CN": "谱面详情", "zh-TW": "譜面資料" },
-                options: ChartQueryCommand.getCommand().length
+                options: ChartQueryCommand.enabled
                     ? [type(ChartQueryCommand.types), source(ChartQueryCommand.sources), theme(ChartQueryCommand.themes)]
                     : [],
             },
         ],
     };
 });
-
-export class ConfigCommand {
-    static readonly CHAT_COMMAND_HANDLER = menu.chatCommandHandler;
-    static readonly COMPONENT_HANDLER = menu.componentHandler;
-    static getCommand() {
-        return menu.getCommand();
-    }
-}

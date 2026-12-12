@@ -1,4 +1,4 @@
-import { ApplicationCommandOptionType, AttachmentBuilder } from "discord.js";
+import { AttachmentBuilder, type ChatInputCommandInteraction, MessageFlags } from "discord.js";
 import type { DataOrError } from "maidraw";
 import { BestPainter } from "maidraw/chunithm";
 import { ChunithmNetAdapter, ChunithmNetEngAdapter } from "maidraw-gcm-net-adapter/chunithm";
@@ -8,9 +8,11 @@ import { getConfig } from "@/bot/core/config";
 import { Connections } from "@/bot/core/connections";
 import { Preferences } from "@/bot/core/preferences";
 import { Util } from "@/bot/util/index";
-import { Telemetry } from "@/bot/util/telemetry";
 import { ResultTypes } from "@/bot/util/telemetry/type";
+import { linkPrompt } from "../../link-prompt";
+import { best50Group, best50Theme, best50User, chunithmType, kamaiProfilePicture, kamaiUser, localizedChoices, lxnsFriendCode } from "../../options";
 import { database, otogedb, otogedbIntl } from "../database";
+import { LinkUserCommand } from "../link";
 
 const kamai = new KamaiTachiScoreAdapter({ database });
 const lxns = new LxnsScoreAdapter({
@@ -73,11 +75,7 @@ export class Best50ChartCommand {
         "jp-chunithmplus": "recents",
         "jp-chunithm": "recents",
     };
-    static CHAT_COMMAND_HANDLER = Telemetry.discordMiddleware(async (interaction) => {
-        if (!interaction.isChatInputCommand()) return ResultTypes.IGNORED;
-        if (interaction.commandName !== "chu") return ResultTypes.IGNORED;
-        if (interaction.options.getSubcommandGroup() !== "b50") return ResultTypes.IGNORED;
-
+    static readonly execute = async (interaction: ChatInputCommandInteraction) => {
         let result: DataOrError<Buffer>;
 
         const subCommand = interaction.options.getSubcommand();
@@ -93,7 +91,7 @@ export class Best50ChartCommand {
         ) {
             await interaction.reply({
                 content: "Invalid tracker. Please try again.",
-                ephemeral: true,
+                flags: MessageFlags.Ephemeral,
             });
             return ResultTypes.INVALID_TRACKER;
         }
@@ -166,7 +164,7 @@ export class Best50ChartCommand {
                 if (!dbUsername) {
                     await interaction.reply({
                         content: `This user has not connected their ${tracker} ${tracker === "lxns-chuni" ? "friend code" : "username"} to their Discord account.`,
-                        ephemeral: true,
+                        flags: MessageFlags.Ephemeral,
                     });
                     return ResultTypes.INVALID_USERNAME;
                 } else username = dbUsername;
@@ -176,12 +174,12 @@ export class Best50ChartCommand {
                     if (tracker === "gcm-net" || tracker === "gcm-net-intl") {
                         await interaction.reply({
                             content: `Please link your Sega ID using \`/chu link ${tracker}\``,
-                            ephemeral: true,
+                            flags: MessageFlags.Ephemeral,
                         });
                     } else {
                         await interaction.reply({
                             content: `Please provide your ${tracker === "lxns-chuni" ? "friend code" : "username"}. To use without a ${tracker === "lxns-chuni" ? "friend code" : "username"}, you need to select "remember my username" after generating a chart or use \`/chu link\` to link your account.`,
-                            ephemeral: true,
+                            flags: MessageFlags.Ephemeral,
                         });
                     }
                     return ResultTypes.INVALID_USERNAME;
@@ -337,39 +335,11 @@ export class Best50ChartCommand {
             const link = connections?.links?.[tracker];
             const ignore = connections?.ignored?.[tracker];
             if (!link && !ignore && !mention) {
-                await interaction.followUp({
-                    content: `Do you want to link this user on \`${tracker}\` to your discord account?`,
-                    ephemeral: true,
-                    components: [
-                        {
-                            type: 1,
-                            components: [
-                                {
-                                    type: 2,
-                                    label: "Onegai shimasu",
-                                    style: 1,
-                                    customId: `chuni::tracker.link.${tracker}.${interaction.user.id}.${username}`,
-                                },
-                                {
-                                    type: 2,
-                                    label: "Later",
-                                    style: 3,
-                                    customId: `chuni::tracker.link.nocomment`,
-                                },
-                                {
-                                    type: 2,
-                                    label: "GO MIND YOUR OWN BUSINESS",
-                                    style: 4,
-                                    customId: `chuni::tracker.link.ignore.${tracker}.${interaction.user.id}`,
-                                },
-                            ],
-                        },
-                    ],
-                });
+                await interaction.followUp(linkPrompt(LinkUserCommand.componentPrefix, tracker, interaction.user.id, username));
             }
             return ResultTypes.GENERATE_SUCCESS;
         }
-    });
+    };
     static readonly types = [
         {
             name: "Best 50 (New 20 + Old 30)",
@@ -621,233 +591,56 @@ export class Best50ChartCommand {
         },
     ];
 
-    static getCommand() {
-        return [
-            {
-                type: ApplicationCommandOptionType.SubcommandGroup,
-                name: "b50",
-                description: "Generate a nice little chart of your best 50 scores!",
-                descriptionLocalizations: {
-                    "zh-CN": "生成 b50 图片！",
-                    "zh-TW": "生成 Best 50 圖像！",
-                },
-                options: [
-                    {
-                        type: ApplicationCommandOptionType.Subcommand,
-                        name: "gcm-net",
-                        description: "Get best 50 scores from CHUNITHM-NET.",
-                        descriptionLocalizations: {
-                            "zh-CN": "从 CHUNITHM-NET 获取 b50 信息。",
-                            "zh-TW": "從 CHUNITHM-NET 獲取 Best 50 資料。",
-                        },
-                        options: [
-                            {
-                                type: ApplicationCommandOptionType.String,
-                                name: "theme",
-                                nameLocalizations: {
-                                    "zh-CN": "主题",
-                                    "zh-TW": "主題",
-                                },
-                                description: "Choose from a variety of themes for your Best 50 chart.",
-                                descriptionLocalizations: {
-                                    "zh-CN": "选择 b50 图片的主题。",
-                                    "zh-TW": "選擇 Best 50 圖像的主題。",
-                                },
-                                choices: Best50ChartCommand.themes,
-                            },
-                        ],
-                    },
-                    {
-                        type: ApplicationCommandOptionType.Subcommand,
-                        name: "gcm-net-intl",
-                        description: "Get best 50 scores from CHUNITHM-NET (International ver.).",
-                        descriptionLocalizations: {
-                            "zh-CN": "从 CHUNITHM-NET (国际版) 获取 b50 信息。",
-                            "zh-TW": "從 CHUNITHM-NET (國際版) 獲取 Best 50 資料。",
-                        },
-                        options: [
-                            {
-                                type: ApplicationCommandOptionType.String,
-                                name: "theme",
-                                nameLocalizations: {
-                                    "zh-CN": "主题",
-                                    "zh-TW": "主題",
-                                },
-                                description: "Choose from a variety of themes for your Best 50 chart.",
-                                descriptionLocalizations: {
-                                    "zh-CN": "选择 b50 图片的主题。",
-                                    "zh-TW": "選擇 Best 50 圖像的主題。",
-                                },
-                                choices: Best50ChartCommand.themes,
-                            },
-                        ],
-                    },
-                    {
-                        type: ApplicationCommandOptionType.Subcommand,
-                        name: "kamai",
-                        description: "Get best 50 scores from Kamaitachi.",
-                        descriptionLocalizations: {
-                            "zh-CN": "从 Kamaitachi 获取 b50 信息。",
-                            "zh-TW": "從 Kamaitachi 獲取 Best 50 資料。",
-                        },
-                        options: [
-                            {
-                                type: ApplicationCommandOptionType.String,
-                                name: "user",
-                                nameLocalizations: {
-                                    "zh-CN": "用户",
-                                    "zh-TW": "使用者",
-                                },
-                                description: "Enter your username or check your user ID at https://kamai.tachi.ac/u/me.",
-                                descriptionLocalizations: {
-                                    "zh-CN": "输入用户名或在 https://kamai.tachi.ac/u/me 检查你的用户 ID。",
-                                    "zh-TW": "輸入使用者名稱或在 https://kamai.tachi.ac/u/me 檢視您的使用者 ID。",
-                                },
-                            },
-                            {
-                                type: ApplicationCommandOptionType.User,
-                                name: "dox",
-                                nameLocalizations: {
-                                    "zh-CN": "看看你的",
-                                    "zh-TW": "看看你的",
-                                },
-                                description: "Get the b50 chart of the selected user.",
-                                descriptionLocalizations: {
-                                    "zh-CN": "看看 ta 的 b50。",
-                                    "zh-TW": "看看他的 Best 50 圖像。",
-                                },
-                            },
-                            {
-                                type: ApplicationCommandOptionType.String,
-                                name: "type",
-                                nameLocalizations: {
-                                    "zh-CN": "模式",
-                                    "zh-TW": "模式",
-                                },
-                                description: "Choose between generating Best 40 (recents 10) or Best 50 (new 20).",
-                                descriptionLocalizations: {
-                                    "zh-CN": "选择生成 b40 (r10 + b30) 或是 b50 (b20 + b30)。",
-                                    "zh-TW": "選擇生成 Best 40 (recents 10) 或是 Best 50 (new 20)。",
-                                },
-                                choices: Best50ChartCommand.types,
-                            },
-                            {
-                                type: ApplicationCommandOptionType.String,
-                                name: "theme",
-                                nameLocalizations: {
-                                    "zh-CN": "主题",
-                                    "zh-TW": "主題",
-                                },
-                                description: "Choose from a variety of themes for your Best 50 chart.",
-                                descriptionLocalizations: {
-                                    "zh-CN": "选择 b50 图片的主题。",
-                                    "zh-TW": "選擇 Best 50 圖像的主題。",
-                                },
-                                choices: Best50ChartCommand.themes,
-                            },
-                            {
-                                type: ApplicationCommandOptionType.String,
-                                name: "version",
-                                nameLocalizations: {
-                                    "zh-CN": "版本",
-                                    "zh-TW": "版本",
-                                },
-                                description: "Select the target version for New Version scores.",
-                                descriptionLocalizations: {
-                                    "zh-CN": "选择 b20 的版本。",
-                                    "zh-TW": "選擇 New Version 分數的版本。",
-                                },
-                                choices: Best50ChartCommand.versions,
-                            },
-                            {
-                                type: ApplicationCommandOptionType.Boolean,
-                                name: "use_profile_picture",
-                                nameLocalizations: {
-                                    "zh-CN": "使用头像",
-                                    "zh-TW": "使用個人資料圖像",
-                                },
-                                description: "Use your profile picture from Kamaitachi.",
-                                descriptionLocalizations: {
-                                    "zh-CN": "使用你在 Kamaitachi 上的头像。",
-                                    "zh-TW": "使用您在 Kamaitachi 上的個人資料圖像。",
-                                },
-                            },
-                        ],
-                    },
-                    ...(() => {
-                        return getConfig("maimai::lxns.token")
-                            ? [
-                                  {
-                                      type: ApplicationCommandOptionType.Subcommand,
-                                      name: "lxns",
-                                      description: "Get best 50 scores from LXNS.",
-                                      descriptionLocalizations: {
-                                          "zh-CN": "从 落雪查分器 获取 b50 信息。",
-                                          "zh-TW": "從 LXNS 獲取 Best 50 資料。",
-                                      },
-                                      options: [
-                                          {
-                                              type: ApplicationCommandOptionType.String,
-                                              name: "friendcode",
-                                              nameLocalizations: {
-                                                  "zh-CN": "好友码",
-                                                  "zh-TW": "好友代號",
-                                              },
-                                              description: "You can see your friend code at https://maimai.lxns.net/user/profile.",
-                                              descriptionLocalizations: {
-                                                  "zh-CN": "你可以在 https://maimai.lxns.net/user/profile 看到你的好友码。",
-                                                  "zh-TW": "您可以在 https://maimai.lxns.net/user/profile 檢視您的好友代號。",
-                                              },
-                                          },
-                                          {
-                                              type: ApplicationCommandOptionType.User,
-                                              name: "dox",
-                                              nameLocalizations: {
-                                                  "zh-CN": "看看你的",
-                                                  "zh-TW": "看看你的",
-                                              },
-                                              description: "Get the b50 chart of the selected user.",
-                                              descriptionLocalizations: {
-                                                  "zh-CN": "看看 ta 的 b50。",
-                                                  "zh-TW": "看看他的 Best 50 圖像。",
-                                              },
-                                          },
-                                          {
-                                              type: ApplicationCommandOptionType.String,
-                                              name: "theme",
-                                              nameLocalizations: {
-                                                  "zh-CN": "主题",
-                                                  "zh-TW": "主題",
-                                              },
-                                              description: "Choose from a variety of themes for your Best 50 chart.",
-                                              descriptionLocalizations: {
-                                                  "zh-CN": "选择 b50 图片的主题。",
-                                                  "zh-TW": "選擇 Best 50 圖像的主題。",
-                                              },
-                                              choices: Best50ChartCommand.themes,
-                                          },
-                                          // {
-                                          //     type: ApplicationCommandOptionType.Boolean,
-                                          //     name: "use_profile_picture",
-                                          //     nameLocalizations: {
-                                          //         "zh-CN": "使用头像",
-                                          //         "zh-TW": "使用個人資料圖像",
-                                          //     },
-                                          //     description:
-                                          //         "Use your profile picture from LXNS.",
-                                          //     descriptionLocalizations: {
-                                          //         "zh-CN": "使用你在 落雪查分器 上的头像。",
-                                          //         "zh-TW": "使用您在 LXNS 上的個人資料圖像。",
-                                          //     },
-                                          //     choices: this.versions,
-                                          // },
-                                      ],
-                                  },
-                              ]
-                            : [];
-                    })(),
-                ],
-            },
-        ];
+    private static buildData() {
+        const group = best50Group()
+            .addSubcommand((subcommand) =>
+                subcommand
+                    .setName("gcm-net")
+                    .setDescription("Get best 50 scores from CHUNITHM-NET.")
+                    .setDescriptionLocalizations({ "zh-CN": "从 CHUNITHM-NET 获取 b50 信息。", "zh-TW": "從 CHUNITHM-NET 獲取 Best 50 資料。" })
+                    .addStringOption(best50Theme().addChoices(localizedChoices(Best50ChartCommand.themes))),
+            )
+            .addSubcommand((subcommand) =>
+                subcommand
+                    .setName("gcm-net-intl")
+                    .setDescription("Get best 50 scores from CHUNITHM-NET (International ver.).")
+                    .setDescriptionLocalizations({
+                        "zh-CN": "从 CHUNITHM-NET (国际版) 获取 b50 信息。",
+                        "zh-TW": "從 CHUNITHM-NET (國際版) 獲取 Best 50 資料。",
+                    })
+                    .addStringOption(best50Theme().addChoices(localizedChoices(Best50ChartCommand.themes))),
+            )
+            .addSubcommand((subcommand) =>
+                subcommand
+                    .setName("kamai")
+                    .setDescription("Get best 50 scores from Kamaitachi.")
+                    .setDescriptionLocalizations({ "zh-CN": "从 Kamaitachi 获取 b50 信息。", "zh-TW": "從 Kamaitachi 獲取 Best 50 資料。" })
+                    .addStringOption(kamaiUser())
+                    .addUserOption(best50User())
+                    .addStringOption(chunithmType().addChoices(localizedChoices(Best50ChartCommand.types)))
+                    .addStringOption(best50Theme().addChoices(localizedChoices(Best50ChartCommand.themes)))
+                    .addStringOption((option) =>
+                        option
+                            .setName("version")
+                            .setNameLocalizations({ "zh-CN": "版本", "zh-TW": "版本" })
+                            .setDescription("Select the target version for New Version scores.")
+                            .setDescriptionLocalizations({ "zh-CN": "选择 b20 的版本。", "zh-TW": "選擇 New Version 分數的版本。" })
+                            .addChoices(localizedChoices(Best50ChartCommand.versions)),
+                    )
+                    .addBooleanOption(kamaiProfilePicture()),
+            );
+        if (getConfig("maimai::lxns.token"))
+            group.addSubcommand((subcommand) =>
+                subcommand
+                    .setName("lxns")
+                    .setDescription("Get best 50 scores from LXNS.")
+                    .setDescriptionLocalizations({ "zh-CN": "从 落雪查分器 获取 b50 信息。", "zh-TW": "從 LXNS 獲取 Best 50 資料。" })
+                    .addStringOption(lxnsFriendCode())
+                    .addUserOption(best50User())
+                    .addStringOption(best50Theme().addChoices(localizedChoices(Best50ChartCommand.themes))),
+            );
+        return group;
     }
+
+    static readonly data = this.buildData();
 }

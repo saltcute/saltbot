@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { Cache } from "@saltcute/cache";
 import { logger } from "@saltcute/logger";
 import axios from "axios";
-import { type ApplicationCommandOption, ApplicationCommandOptionType, AttachmentBuilder, type Interaction } from "discord.js";
+import { AttachmentBuilder, type AutocompleteInteraction, type ChatInputCommandInteraction } from "discord.js";
 import Fuse from "fuse.js";
 import { Difficulty } from "gcm-database/chunithm";
 import type { Chart } from "gcm-database-local/chunithm";
@@ -16,15 +16,16 @@ import { getConfig } from "@/bot/core/config";
 import { Connections } from "@/bot/core/connections";
 import { Preferences } from "@/bot/core/preferences";
 import { Util } from "@/bot/util/index";
-import { Telemetry } from "@/bot/util/telemetry";
 import { ResultTypes } from "@/bot/util/telemetry/type";
+import { best50Theme, chartSource, chartSubcommand, chunithmType, localizedChoices } from "../../options";
 import { database } from "../database";
 
 const painter = new ChartPainter(database);
 
 export class ChartQueryCommand {
-    static readonly DATABASE_PATH = getConfig("maimai::config.localDatabasePath");
+    static readonly DATABASE_PATH = getConfig("maimai::config.localDatabasePath") ?? "";
     static readonly CHART_PATH = upath.join(this.DATABASE_PATH, "assets", "chunithm", "charts");
+    static readonly enabled = !!this.DATABASE_PATH && fs.existsSync(this.CHART_PATH);
     private static readonly DEFAULT_RATING_ALOGRITHM = "new";
 
     static getChoices<T>(payload: unknown, choices: T[], defaults: T): T {
@@ -33,11 +34,7 @@ export class ChartQueryCommand {
     }
 
     static readonly DEFAULT_THEME = "jp-mate";
-    static readonly CHAT_COMMAND_HANDLER = Telemetry.discordMiddleware(async (interaction) => {
-        if (!interaction.isChatInputCommand()) return ResultTypes.IGNORED;
-        if (interaction.commandName !== "chu") return ResultTypes.IGNORED;
-        if (interaction.options.getSubcommand() !== "chart") return ResultTypes.IGNORED;
-
+    static readonly execute = async (interaction: ChatInputCommandInteraction) => {
         await interaction.deferReply();
 
         const song = interaction.options.getInteger("song", true);
@@ -130,26 +127,23 @@ export class ChartQueryCommand {
             });
             return ResultTypes.GENERATE_SUCCESS;
         }
-    });
-    static readonly AUTOCOMPLETE_HANDLER = async (interaction: Interaction) => {
-        if (!interaction.isAutocomplete()) return;
+    };
+    static readonly autocomplete = async (interaction: AutocompleteInteraction) => {
         const focusedValue = interaction.options.getFocused();
-        if (interaction.commandName === "chu" && interaction.options.getSubcommand() === "chart") {
-            if (!ChartQueryCommand.searchDatabaseLock && focusedValue) {
-                const result = ChartQueryCommand.fuse
-                    .search(focusedValue)
-                    .filter((v) => (v.score ? v.score < 0.1 : false))
-                    .map((v) => {
-                        const id = parseInt(v.item.id, 10);
-                        return {
-                            name: `${v.item.name.length > 50 ? `${v.item.name.slice(0, 50)}...` : v.item.name}${v.matches?.[0].value && v.matches[0].key?.toLowerCase().includes("alias") ? `　|「${v.matches[0].value}」` : ""}`,
-                            value: id,
-                        };
-                    })
-                    .slice(0, 25);
-                await interaction.respond(result);
-            } else await interaction.respond([]);
-        }
+        if (!ChartQueryCommand.searchDatabaseLock && focusedValue) {
+            const result = ChartQueryCommand.fuse
+                .search(focusedValue)
+                .filter((v) => (v.score ? v.score < 0.1 : false))
+                .map((v) => {
+                    const id = parseInt(v.item.id, 10);
+                    return {
+                        name: `${v.item.name.length > 50 ? `${v.item.name.slice(0, 50)}...` : v.item.name}${v.matches?.[0].value && v.matches[0].key?.toLowerCase().includes("alias") ? `　|「${v.matches[0].value}」` : ""}`,
+                        value: id,
+                    };
+                })
+                .slice(0, 25);
+            await interaction.respond(result);
+        } else await interaction.respond([]);
     };
 
     static fuse: Fuse<{
@@ -161,43 +155,49 @@ export class ChartQueryCommand {
     }>;
     static searchDatabaseLock = true;
     static {
-        (async () => {
-            const Kuroshiro = require("kuroshiro").default;
-            const KuromojiAnalyzer = require("kuroshiro-analyzer-kuromoji");
-            const kuroshiro = new Kuroshiro();
-
-            await kuroshiro.init(new KuromojiAnalyzer());
-            const loadAliases = async () =>
-                Promise.all([ChartQueryCommand.OtherSongNameAlias.getAllAlias(), ChartQueryCommand.ChineseSongNameAlias.getAllAlias()]);
-            const [otherAlias, cnAlias] = await loadAliases();
-            const cnAliasById = new Map(cnAlias.map((v) => [v.song_id, v.aliases]));
-            const songs = await Promise.all(
-                ChartQueryCommand.getAllSongs().map(async (v) => {
-                    return {
-                        id: v.identifier.toString(),
-                        name: v.title,
-                        cleanName: v.title.replace(/[\p{P}\p{S}]/gu, "").replace(/ {2,}/g, " "),
-                        alias: [...(otherAlias[v.title] || []), ...(cnAliasById.get(parseInt(v.identifier, 10)) || [])],
-                        nameRomaji: Kuroshiro.Util.isJapanese(v.title)
-                            ? await kuroshiro.convert(v.title, {
-                                  to: "romaji",
-                              })
-                            : v.title,
-                    };
-                }),
+        if (ChartQueryCommand.enabled) {
+            ChartQueryCommand.loadSearchDatabase().catch((error) =>
+                logger.withError(error).error("[chunithm] Failed to load the chart search database."),
             );
-            ChartQueryCommand.fuse = new Fuse(songs, {
-                keys: ["id", "name", "nameRomaji", "cleanName", "alias"],
-                includeScore: true,
-                ignoreLocation: true,
-                ignoreDiacritics: true,
-                useExtendedSearch: true,
-                ignoreFieldNorm: true,
-                includeMatches: true,
-            });
-            logger.info(`[CHUNITHM] Fuzzy search database loading finished.`);
-            ChartQueryCommand.searchDatabaseLock = false;
-        })();
+        }
+    }
+
+    private static async loadSearchDatabase() {
+        const Kuroshiro = require("kuroshiro").default;
+        const KuromojiAnalyzer = require("kuroshiro-analyzer-kuromoji");
+        const kuroshiro = new Kuroshiro();
+
+        await kuroshiro.init(new KuromojiAnalyzer());
+        const loadAliases = async () =>
+            Promise.all([ChartQueryCommand.OtherSongNameAlias.getAllAlias(), ChartQueryCommand.ChineseSongNameAlias.getAllAlias()]);
+        const [otherAlias, cnAlias] = await loadAliases();
+        const cnAliasById = new Map(cnAlias.map((v) => [v.song_id, v.aliases]));
+        const songs = await Promise.all(
+            ChartQueryCommand.getAllSongs().map(async (v) => {
+                return {
+                    id: v.identifier.toString(),
+                    name: v.title,
+                    cleanName: v.title.replace(/[\p{P}\p{S}]/gu, "").replace(/ {2,}/g, " "),
+                    alias: [...(otherAlias[v.title] || []), ...(cnAliasById.get(parseInt(v.identifier, 10)) || [])],
+                    nameRomaji: Kuroshiro.Util.isJapanese(v.title)
+                        ? await kuroshiro.convert(v.title, {
+                              to: "romaji",
+                          })
+                        : v.title,
+                };
+            }),
+        );
+        ChartQueryCommand.fuse = new Fuse(songs, {
+            keys: ["id", "name", "nameRomaji", "cleanName", "alias"],
+            includeScore: true,
+            ignoreLocation: true,
+            ignoreDiacritics: true,
+            useExtendedSearch: true,
+            ignoreFieldNorm: true,
+            includeMatches: true,
+        });
+        logger.info(`[CHUNITHM] Fuzzy search database loading finished.`);
+        ChartQueryCommand.searchDatabaseLock = false;
     }
 
     static getChartsBySongId(id: number) {
@@ -297,122 +297,10 @@ export class ChartQueryCommand {
         },
     ];
 
-    static getCommand(): ApplicationCommandOption[] {
-        if (fs.existsSync(ChartQueryCommand.DATABASE_PATH)) {
-            return [
-                {
-                    type: 1,
-                    name: "chart",
-                    description: "Check the details of a chart.",
-                    descriptionLocalizations: {
-                        "zh-CN": "查看谱面详情。",
-                        "zh-TW": "檢視譜面資料。",
-                    },
-                    options: [
-                        {
-                            type: 4,
-                            name: "song",
-                            nameLocalizations: {
-                                "zh-CN": "歌曲",
-                                "zh-TW": "歌曲",
-                            },
-                            description: "The name of the song you are looking for. (Including English names and aliases)",
-                            descriptionLocalizations: {
-                                "zh-CN": "你想要搜索的歌名。（支持中文别名）",
-                                "zh-TW": "您想要搜尋的歌名。",
-                            },
-                            required: true,
-                            autocomplete: true,
-                        },
-                        // {
-                        //     type: 3,
-                        //     name: "region",
-                        //     nameLocalizations: {
-                        //         "zh-CN": "地区",
-                        //         "zh-TW": "地區",
-                        //     },
-                        //     description:
-                        //         "Specify the region of the chart. (Defaults to Japan)",
-                        //     descriptionLocalizations: {
-                        //         "zh-CN": "选择谱面详情的地区版本。",
-                        //         "zh-TW": "選擇譜面資料的地區版本。",
-                        //     },
-                        //     choices: [
-                        //         {
-                        //             name: "Japan",
-                        //             nameLocalizations: {
-                        //                 "zh-CN": "日服",
-                        //                 "zh-TW": "日本",
-                        //             },
-                        //             value: "DX",
-                        //         },
-                        //         {
-                        //             name: "International",
-                        //             nameLocalizations: {
-                        //                 "zh-CN": "国际服",
-                        //                 "zh-TW": "國際",
-                        //             },
-                        //             value: "EX",
-                        //         },
-                        //         {
-                        //             name: "China",
-                        //             nameLocalizations: {
-                        //                 "zh-CN": "国服",
-                        //                 "zh-TW": "中國",
-                        //             },
-                        //             value: "CN",
-                        //         },
-                        //     ],
-                        // },
-
-                        {
-                            type: ApplicationCommandOptionType.String,
-                            name: "type",
-                            nameLocalizations: {
-                                "zh-CN": "模式",
-                                "zh-TW": "模式",
-                            },
-                            description: "Choose between generating Best 40 (recents 10) or Best 50 (new 20).",
-                            descriptionLocalizations: {
-                                "zh-CN": "选择生成 b40 (r10 + b30) 或是 b50 (b20 + b30)。",
-                                "zh-TW": "選擇生成 Best 40 (recents 10) 或是 Best 50 (new 20)。",
-                            },
-                            choices: ChartQueryCommand.types,
-                        },
-                        {
-                            type: 3,
-                            name: "source",
-                            nameLocalizations: {
-                                "zh-CN": "来源",
-                                "zh-TW": "來源",
-                            },
-                            description: "The score tracker to use for the chart. (Defaults to Kamaitachi)",
-                            descriptionLocalizations: {
-                                "zh-CN": "生成图片使用的查分器。（默认为 Kamaitachi）",
-                                "zh-TW": "生成圖片使用的查分器。（默認為 Kamaitachi）",
-                            },
-                            choices: ChartQueryCommand.sources,
-                            required: false,
-                        },
-                        {
-                            type: ApplicationCommandOptionType.String,
-                            name: "theme",
-                            nameLocalizations: {
-                                "zh-CN": "主题",
-                                "zh-TW": "主題",
-                            },
-                            description: "Choose from a variety of themes for your Best 50 chart.",
-                            descriptionLocalizations: {
-                                "zh-CN": "选择 b50 图片的主题。",
-                                "zh-TW": "選擇 Best 50 圖像的主題。",
-                            },
-                            choices: ChartQueryCommand.themes,
-                        },
-                    ],
-                },
-            ];
-        } else return [];
-    }
+    static readonly data = chartSubcommand()
+        .addStringOption(chunithmType().addChoices(localizedChoices(this.types)))
+        .addStringOption(chartSource().addChoices(localizedChoices(this.sources)))
+        .addStringOption(best50Theme().addChoices(localizedChoices(this.themes)));
 }
 export namespace ChartQueryCommand {
     export const cache = new Cache("saltbot/chunithm/chart");

@@ -1,16 +1,18 @@
 import {
     ActionRowBuilder,
-    ApplicationCommandOptionType,
     ButtonBuilder,
+    type ButtonInteraction,
     ButtonStyle,
+    type ChatInputCommandInteraction,
     ContainerBuilder,
     MessageFlags,
     SeparatorBuilder,
+    SlashCommandSubcommandBuilder,
     StringSelectMenuBuilder,
+    type StringSelectMenuInteraction,
     TextDisplayBuilder,
 } from "discord.js";
 import { type CommandPreferences, type Game, type PreferenceScope, Preferences } from "@/bot/core/preferences";
-import { Telemetry } from "@/bot/util/telemetry";
 import { ResultTypes } from "@/bot/util/telemetry/type";
 
 interface Localized {
@@ -132,51 +134,43 @@ function label(text: string): string {
  * Custom IDs are `<game>::config.<action>.<command>.<tracker|_>[.<option>]`.
  */
 export class ConfigMenu {
-    private readonly prefix: string;
+    readonly componentPrefix: string;
 
     constructor(
         private readonly game: Game,
         private readonly getSchema: () => ConfigSchema,
     ) {
-        this.prefix = `${game}::config.`;
+        this.componentPrefix = `${game}::config.`;
     }
 
-    readonly chatCommandHandler = Telemetry.discordMiddleware(async (interaction) => {
-        if (!interaction.isChatInputCommand()) return ResultTypes.IGNORED;
-        if (interaction.commandName !== this.game) return ResultTypes.IGNORED;
-        if (interaction.options.getSubcommandGroup(false) != null || interaction.options.getSubcommand(false) !== "config")
-            return ResultTypes.IGNORED;
-
+    readonly execute = async (interaction: ChatInputCommandInteraction) => {
         await interaction.reply({
             ...(await this.render(interaction.user.id, interaction.locale)),
             flags: [MessageFlags.Ephemeral, MessageFlags.IsComponentsV2],
         });
         return ResultTypes.CONFIG_SUCCESS;
-    });
+    };
 
-    readonly componentHandler = Telemetry.discordMiddleware(async (interaction) => {
-        if (!interaction.isStringSelectMenu() && !interaction.isButton()) return ResultTypes.IGNORED;
-        if (!interaction.customId.startsWith(this.prefix)) return ResultTypes.IGNORED;
-
-        const [action, commandValue, trackerValue, optionKey] = interaction.customId.slice(this.prefix.length).split(".");
+    readonly component = async (interaction: ButtonInteraction | StringSelectMenuInteraction) => {
+        const [action, commandValue, trackerValue, optionKey] = interaction.customId.slice(this.componentPrefix.length).split(".");
         const userId = interaction.user.id;
         let tracker = trackerValue === "_" ? undefined : trackerValue;
         let command = commandValue;
 
         switch (action) {
             case "cmd": {
-                if (!interaction.isStringSelectMenu()) return ResultTypes.IGNORED;
+                if (!interaction.isStringSelectMenu()) return;
                 command = interaction.values[0];
                 tracker = undefined;
                 break;
             }
             case "trk": {
-                if (!interaction.isStringSelectMenu()) return ResultTypes.IGNORED;
+                if (!interaction.isStringSelectMenu()) return;
                 tracker = interaction.values[0];
                 break;
             }
             case "set": {
-                if (!interaction.isStringSelectMenu()) return ResultTypes.IGNORED;
+                if (!interaction.isStringSelectMenu()) return;
                 const view = this.resolve(command, tracker);
                 const option = view?.options.find((option) => option.key === optionKey);
                 if (!view || !option) break;
@@ -197,29 +191,19 @@ export class ConfigMenu {
                 break;
             }
             default:
-                return ResultTypes.IGNORED;
+                return;
         }
 
         await interaction.update({
             ...(await this.render(userId, interaction.locale, command, tracker)),
             flags: [MessageFlags.IsComponentsV2],
         });
-        return ResultTypes.CONFIG_SUCCESS;
-    });
+    };
 
-    getCommand() {
-        return [
-            {
-                type: ApplicationCommandOptionType.Subcommand,
-                name: "config",
-                description: "Set the default options of the commands.",
-                descriptionLocalizations: {
-                    "zh-CN": "设置指令选项的默认值。",
-                    "zh-TW": "設定指令選項的預設值。",
-                },
-            },
-        ];
-    }
+    readonly data = new SlashCommandSubcommandBuilder()
+        .setName("config")
+        .setDescription("Set the default options of the commands.")
+        .setDescriptionLocalizations({ "zh-CN": "设置指令选项的默认值。", "zh-TW": "設定指令選項的預設值。" });
 
     private commands(): ConfigCommand[] {
         return this.getSchema().commands.filter((command) => (command.trackers ? command.trackers.length > 0 : (command.options?.length ?? 0) > 0));
@@ -257,7 +241,7 @@ export class ConfigMenu {
 
         addSelect(
             localize(STRINGS.command, locale),
-            new StringSelectMenuBuilder().setCustomId(`${this.prefix}cmd._._`).addOptions(
+            new StringSelectMenuBuilder().setCustomId(`${this.componentPrefix}cmd._._`).addOptions(
                 commands.map((entry) => ({
                     label: label(localize(entry, locale)),
                     value: entry.value,
@@ -268,7 +252,7 @@ export class ConfigMenu {
         if (command.trackers && tracker) {
             addSelect(
                 localize(STRINGS.tracker, locale),
-                new StringSelectMenuBuilder().setCustomId(`${this.prefix}trk.${command.value}._`).addOptions(
+                new StringSelectMenuBuilder().setCustomId(`${this.componentPrefix}trk.${command.value}._`).addOptions(
                     command.trackers.map((entry) => ({
                         label: label(localize(entry, locale)),
                         value: entry.value,
@@ -291,7 +275,7 @@ export class ConfigMenu {
             const selected = option.type === "boolean" ? Preferences.flag(current)?.toString() : Preferences.pick(current, option.choices);
             addSelect(
                 localize(option, locale),
-                new StringSelectMenuBuilder().setCustomId(`${this.prefix}set.${command.value}.${trackerId}.${option.key}`).addOptions(
+                new StringSelectMenuBuilder().setCustomId(`${this.componentPrefix}set.${command.value}.${trackerId}.${option.key}`).addOptions(
                     [{ ...STRINGS.default, value: DEFAULT_VALUE }, ...choices].slice(0, MAX_SELECT_OPTIONS).map((choice) => ({
                         label: label(localize(choice, locale)),
                         value: choice.value,
@@ -306,11 +290,11 @@ export class ConfigMenu {
             .addActionRowComponents(
                 new ActionRowBuilder<ButtonBuilder>().addComponents(
                     new ButtonBuilder()
-                        .setCustomId(`${this.prefix}reset.${command.value}.${trackerId}`)
+                        .setCustomId(`${this.componentPrefix}reset.${command.value}.${trackerId}`)
                         .setStyle(ButtonStyle.Secondary)
                         .setLabel(localize(STRINGS.reset, locale)),
                     new ButtonBuilder()
-                        .setCustomId(`${this.prefix}resetall.${command.value}.${trackerId}`)
+                        .setCustomId(`${this.componentPrefix}resetall.${command.value}.${trackerId}`)
                         .setStyle(ButtonStyle.Danger)
                         .setLabel(localize(STRINGS.resetAll, locale)),
                 ),

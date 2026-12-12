@@ -1,24 +1,26 @@
 import { logger } from "@saltcute/logger";
 import { Client, Events, GatewayIntentBits } from "discord.js";
 import { getConfig } from "@/bot/core/config";
-import { Chuni } from "./chunithm";
-import { Maimai } from "./maimai";
-import { Ongeki } from "./ongeki";
-
-import * as WhenMaint from "./whenTFAreTheyGonnaMaint";
+import { commands } from "./commands";
 
 export const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
-client.on(Events.ClientReady, () => {
-    logger.info(`Logged in as ${client.user?.tag}!`);
+client.once(Events.ClientReady, async (ready) => {
+    logger.info(`Logged in as ${ready.user.tag}!`);
+    if (ready.application.id !== getConfig("discord::auth.clientId")) {
+        logger.error("Discord client ID does not match the logged-in application. Skipping command registration.");
+        return;
+    }
+    try {
+        await ready.application.commands.set(commands.data);
+        logger.info("Successfully refreshed application commands.");
+    } catch (error) {
+        logger.withError(error).error("Failed to refresh application commands.");
+    }
 });
 
-client.on(Events.InteractionCreate, async (interaction) => {
-    if (!interaction.isAutocomplete() && (interaction.replied === true || interaction.deferred === true)) return;
-    Maimai.INTERACTION_HANDLER(interaction);
-    Chuni.INTERACTION_HANDLER(interaction);
-    Ongeki.INTERACTION_HANDLER(interaction);
-    WhenMaint.getCommandHandler()(interaction);
+client.on(Events.InteractionCreate, (interaction) => {
+    return commands.handleInteraction(interaction).catch((error) => logger.withError(error).error("Failed to send Discord error response."));
 });
 
 export async function login() {

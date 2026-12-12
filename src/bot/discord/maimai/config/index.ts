@@ -5,7 +5,7 @@ import { ChartQueryCommand } from "../chart";
 import { FolderCommand } from "../folder";
 import { Level50ChartCommand } from "../level50";
 
-const menu = new ConfigMenu("mai", () => {
+export const ConfigCommand = new ConfigMenu("mai", () => {
     const { theme, version, region, source, useProfilePicture, showRecentUpscore } = ConfigOptions;
     const b50Theme = theme(Best50ChartCommand.themes);
     const b50Trackers: (ConfigTracker | false)[] = [
@@ -34,7 +34,7 @@ const menu = new ConfigMenu("mai", () => {
                 value: "chart",
                 name: "Chart",
                 nameLocalizations: { "zh-CN": "谱面详情", "zh-TW": "譜面資料" },
-                options: ChartQueryCommand.getCommand().length
+                options: ChartQueryCommand.enabled
                     ? [source(ChartQueryCommand.sources), region(ChartQueryCommand.regions), theme(ChartQueryCommand.themes)]
                     : [],
             },
@@ -42,7 +42,7 @@ const menu = new ConfigMenu("mai", () => {
                 value: "folder",
                 name: "Folder",
                 nameLocalizations: { "zh-CN": "合集", "zh-TW": "合集" },
-                options: FolderCommand.getCommand().length ? [source(FolderCommand.sources), theme(FolderCommand.themes)] : [],
+                options: FolderCommand.enabled ? [source(FolderCommand.sources), theme(FolderCommand.themes)] : [],
             },
             {
                 value: "level50",
@@ -52,11 +52,3 @@ const menu = new ConfigMenu("mai", () => {
         ],
     };
 });
-
-export class ConfigCommand {
-    static readonly CHAT_COMMAND_HANDLER = menu.chatCommandHandler;
-    static readonly COMPONENT_HANDLER = menu.componentHandler;
-    static getCommand() {
-        return menu.getCommand();
-    }
-}

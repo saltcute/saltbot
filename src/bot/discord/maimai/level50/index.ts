@@ -1,4 +1,13 @@
-import { ApplicationCommandOptionType, AttachmentBuilder, ButtonStyle, ComponentType, type Interaction, MessageFlags } from "discord.js";
+import {
+    ActionRowBuilder,
+    AttachmentBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+    type ChatInputCommandInteraction,
+    type MessageComponentInteraction,
+    MessageFlags,
+    SlashCommandSubcommandGroupBuilder,
+} from "discord.js";
 import { BaseError, type DataOrError } from "maidraw";
 import { Level50Painter } from "maidraw/maimai";
 import { KamaiTachiScoreAdapter } from "maidraw-kamai-tachi-adapter/maimai";
@@ -8,9 +17,11 @@ import { getConfig } from "@/bot/core/config";
 import { Connections } from "@/bot/core/connections";
 import { Preferences } from "@/bot/core/preferences";
 import { Util } from "@/bot/util/index";
-import { Telemetry } from "@/bot/util/telemetry";
 import { ResultTypes } from "@/bot/util/telemetry/type";
+import { linkPrompt } from "../../link-prompt";
+import { kamaiProfilePicture, kamaiUser, localizedChoices } from "../../options";
 import { database } from "../database";
+import { LinkUserCommand } from "../link";
 
 const lxns = new LxnsScoreAdapter({
     auth: getConfig("maimai::lxns.token"),
@@ -30,11 +41,7 @@ export class Level50ChartCommand {
     private static readonly DEFAULT_THEME = "jp-magical-portrait";
     private static readonly DEFAULT_USE_TRACKER_PROFILE_PICTURE = true;
 
-    static readonly CHAT_COMMAND_HANDLER = Telemetry.discordMiddleware(async (interaction) => {
-        if (!interaction.isChatInputCommand()) return ResultTypes.IGNORED;
-        if (interaction.commandName !== "mai") return ResultTypes.IGNORED;
-        if (interaction.options.getSubcommandGroup() !== "level50") return ResultTypes.IGNORED;
-
+    static readonly execute = async (interaction: ChatInputCommandInteraction) => {
         let result: DataOrError<Buffer>,
             useBrainrot = false;
         const saved = await Preferences.get(interaction.user.id, { game: "mai", command: "level50" });
@@ -83,7 +90,7 @@ export class Level50ChartCommand {
             if (!dbUsername) {
                 await interaction.reply({
                     content: `Please provide your ${tracker === "lxns" ? "friend code" : "username"}. To use without a ${tracker === "lxns" ? "friend code" : "username"}, you need to select "remember my username" after generating a chart or use \`/mai link\` to link your account.`,
-                    ephemeral: true,
+                    flags: MessageFlags.Ephemeral,
                 });
                 return ResultTypes.INVALID_USERNAME;
             } else {
@@ -143,60 +150,13 @@ export class Level50ChartCommand {
                         name: "result.png",
                     }),
                 ],
-                components: [
-                    {
-                        type: 1,
-                        components: [
-                            {
-                                type: ComponentType.Button,
-                                label: "Previous Page",
-                                style: ButtonStyle.Primary,
-                                customId: `maimai::level50.page.${tracker},${username},${theme},${level},${page <= 1 ? 1 : page - 1}`,
-                                disabled: page <= 1,
-                            },
-                            {
-                                type: ComponentType.Button,
-                                label: "Next Page",
-                                style: ButtonStyle.Primary,
-                                customId: `maimai::level50.page.${tracker},${username},${theme},${level},${page + 1}`,
-                            },
-                        ],
-                    },
-                ],
+                components: [this.pageButtons(tracker, username, theme, level, page)],
             });
             const connections = await Connections.get(interaction.user.id);
             const link = connections?.links?.[tracker];
             const ignore = connections?.ignored?.[tracker];
             if (!link && !ignore) {
-                await interaction.followUp({
-                    content: `Do you want to link this user on \`${tracker}\` to your discord account?`,
-                    ephemeral: true,
-                    components: [
-                        {
-                            type: 1,
-                            components: [
-                                {
-                                    type: 2,
-                                    label: "Onegai shimasu",
-                                    style: 1,
-                                    customId: `maimai::tracker.link.${tracker}.${interaction.user.id}.${username}`,
-                                },
-                                {
-                                    type: 2,
-                                    label: "Later",
-                                    style: 3,
-                                    customId: `maimai::tracker.link.nocomment`,
-                                },
-                                {
-                                    type: 2,
-                                    label: "GO MIND YOUR OWN BUSINESS",
-                                    style: 4,
-                                    customId: `maimai::tracker.link.ignore.${tracker}.${interaction.user.id}`,
-                                },
-                            ],
-                        },
-                    ],
-                });
+                await interaction.followUp(linkPrompt(LinkUserCommand.componentPrefix, tracker, interaction.user.id, username));
             }
             if (useBrainrot) {
                 const content = Util.brainrotGenerator();
@@ -209,71 +169,66 @@ export class Level50ChartCommand {
             }
             return ResultTypes.GENERATE_SUCCESS;
         }
-    });
-    static readonly BUTTON_HANDLER = Telemetry.discordMiddleware(async (interaction: Interaction) => {
-        if (!interaction.isButton()) return ResultTypes.IGNORED;
-        if (interaction.customId.startsWith("maimai::level50.page.")) {
-            const [tracker, username, theme, levelRaw, pageRaw] = interaction.customId.replace("maimai::level50.page.", "").split(",");
-            const level = parseFloat(levelRaw),
-                page = parseInt(pageRaw, 10);
-            if (tracker === "kamai" && username && theme && level && page >= 1) {
-                if (interaction.message.interactionMetadata?.user.id !== interaction.user.id) {
-                    await interaction.reply({
-                        content: "You can't change the page of someone else's chart.",
-                        flags: [MessageFlags.Ephemeral],
-                    });
-                    return ResultTypes.IGNORED;
-                }
-                await interaction.update({
-                    content: `Loading results ${(page - 1) * 50 + 1} to ${page * 50}...`,
-                    files: [],
-                    components: [],
+    };
+    static readonly componentPrefix = "maimai::level50.page.";
+
+    private static pageButtons(tracker: string, username: string, theme: string, level: number, page: number) {
+        const prefix = `${Level50ChartCommand.componentPrefix}${tracker},${username},${theme},${level},`;
+        return new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder()
+                .setLabel("Previous Page")
+                .setStyle(ButtonStyle.Primary)
+                .setCustomId(`${prefix}${Math.max(1, page - 1)}`)
+                .setDisabled(page <= 1),
+            new ButtonBuilder()
+                .setLabel("Next Page")
+                .setStyle(ButtonStyle.Primary)
+                .setCustomId(`${prefix}${page + 1}`),
+        );
+    }
+
+    static readonly component = async (interaction: MessageComponentInteraction) => {
+        if (!interaction.isButton()) return;
+        const [tracker, username, theme, levelRaw, pageRaw] = interaction.customId.slice(this.componentPrefix.length).split(",");
+        const level = parseFloat(levelRaw),
+            page = parseInt(pageRaw, 10);
+        if (tracker === "kamai" && username && theme && level && page >= 1) {
+            if (interaction.message.interactionMetadata?.user.id !== interaction.user.id) {
+                await interaction.reply({
+                    content: "You can't change the page of someone else's chart.",
+                    flags: [MessageFlags.Ephemeral],
                 });
-                let result: DataOrError<Buffer>;
-                switch (tracker) {
-                    case "kamai":
-                        result = await painter.drawWithScoreSource(kamai, { username, level, page }, { theme });
-                        break;
-                }
-                if (result.err) {
-                    await Util.reportError(interaction, result.err);
-                    return ResultTypes.TRACKER_BAD_RESPONSE;
-                } else {
-                    await interaction
-                        .editReply({
-                            content: `Showing results ${(page - 1) * 50 + 1} to ${page * 50}`,
-                            files: [
-                                new AttachmentBuilder(result.data, {
-                                    name: "result.png",
-                                }),
-                            ],
-                            components: [
-                                {
-                                    type: 1,
-                                    components: [
-                                        {
-                                            type: ComponentType.Button,
-                                            label: "Previous Page",
-                                            style: ButtonStyle.Primary,
-                                            customId: `maimai::level50.page.${tracker},${username},${theme},${level},${page <= 1 ? 1 : page - 1}`,
-                                            disabled: page <= 1,
-                                        },
-                                        {
-                                            type: ComponentType.Button,
-                                            label: "Next Page",
-                                            style: ButtonStyle.Primary,
-                                            customId: `maimai::level50.page.${tracker},${username},${theme},${level},${page + 1}`,
-                                        },
-                                    ],
-                                },
-                            ],
-                        })
-                        .catch(() => {});
-                }
+                return;
+            }
+            await interaction.update({
+                content: `Loading results ${(page - 1) * 50 + 1} to ${page * 50}...`,
+                files: [],
+                components: [],
+            });
+            let result: DataOrError<Buffer>;
+            switch (tracker) {
+                case "kamai":
+                    result = await painter.drawWithScoreSource(kamai, { username, level, page }, { theme });
+                    break;
+            }
+            if (result.err) {
+                await Util.reportError(interaction, result.err);
+                return;
+            } else {
+                await interaction
+                    .editReply({
+                        content: `Showing results ${(page - 1) * 50 + 1} to ${page * 50}`,
+                        files: [
+                            new AttachmentBuilder(result.data, {
+                                name: "result.png",
+                            }),
+                        ],
+                        components: [this.pageButtons(tracker, username, theme, level, page)],
+                    })
+                    .catch(() => {});
             }
         }
-        return ResultTypes.IGNORED;
-    });
+    };
 
     static readonly themes = [
         {
@@ -445,291 +400,43 @@ export class Level50ChartCommand {
         },
     ];
 
-    static getCommand() {
-        return [
-            {
-                type: 2,
-                name: "level50",
-                description: "Generate a chart of your best scores in a specific level.",
-                descriptionLocalizations: {
-                    "zh-CN": "生成等级牌子图片。",
-                    "zh-TW": "生成等級最高分圖像。",
-                },
-                options: [
-                    {
-                        type: 1,
-                        name: "kamai",
-                        description: "Get Level 50 scores from Kamaitachi.",
-                        descriptionLocalizations: {
-                            "zh-CN": "从 Kamaitachi 获取 L50 信息。",
-                            "zh-TW": "從 Kamaitachi 獲取 Level 50 資料。",
-                        },
-                        options: [
-                            {
-                                type: ApplicationCommandOptionType.Number,
-                                name: "level",
-                                nameLocalizations: {
-                                    "zh-CN": "难度",
-                                    "zh-TW": "難度",
-                                },
-                                description: "The target level for the Level 50 chart.",
-                                descriptionLocalizations: {
-                                    "zh-CN": "选择生成 L50 图片的目标难度。",
-                                    "zh-TW": "選擇生成 Level 50 圖像的目標難度。",
-                                },
-                                required: true,
-                                choices: Level50ChartCommand.levels,
-                            },
-                            {
-                                type: ApplicationCommandOptionType.String,
-                                name: "user",
-                                nameLocalizations: {
-                                    "zh-CN": "用户",
-                                    "zh-TW": "使用者",
-                                },
-                                description: "Enter your username or check your user ID at https://kamai.tachi.ac/u/me.",
-                                descriptionLocalizations: {
-                                    "zh-CN": "输入用户名或在 https://kamai.tachi.ac/u/me 检查你的用户 ID。",
-                                    "zh-TW": "輸入使用者名稱或在 https://kamai.tachi.ac/u/me 檢視您的使用者 ID。",
-                                },
-                            },
-                            {
-                                type: ApplicationCommandOptionType.Integer,
-                                name: "page",
-                                nameLocalizations: {
-                                    "zh-CN": "分页",
-                                    "zh-TW": "分頁",
-                                },
-                                description: "The page number for the Level 50 chart. (50 scores per page)",
-                                descriptionLocalizations: {
-                                    "zh-CN": "选择生成 L50 图片的页码。（每页 50 个）",
-                                    "zh-TW": "選擇生成 Level 50 圖像的頁碼。（每頁 50 個）",
-                                },
-                            },
-                            {
-                                type: ApplicationCommandOptionType.String,
-                                name: "theme",
-                                nameLocalizations: {
-                                    "zh-CN": "主题",
-                                    "zh-TW": "主題",
-                                },
-                                description: "Choose from a variety of themes for your Level 50 chart.",
-                                descriptionLocalizations: {
-                                    "zh-CN": "选择 L50 图片的主题。",
-                                    "zh-TW": "選擇 Level 50 圖像的主題。",
-                                },
-                                choices: Level50ChartCommand.themes,
-                            },
-                            // {
-                            //     type: 3,
-                            //     name: "version",
-                            //     nameLocalizations: {
-                            //         "zh-CN": "版本",
-                            //         "zh-TW": "版本",
-                            //     },
-                            //     description:
-                            //         "Select the target version for New Version scores.",
-                            //     descriptionLocalizations: {
-                            //         "zh-CN": "选择 b15 的版本。",
-                            //         "zh-TW": "選擇 New Version 分數的版本。",
-                            //     },
-                            //     choices: this.versions,
-                            // },
-                            {
-                                type: ApplicationCommandOptionType.Boolean,
-                                name: "use_profile_picture",
-                                nameLocalizations: {
-                                    "zh-CN": "使用头像",
-                                    "zh-TW": "使用個人資料圖像",
-                                },
-                                description: "Use your profile picture from Kamaitachi.",
-                                descriptionLocalizations: {
-                                    "zh-CN": "使用你在 Kamaitachi 上的头像。",
-                                    "zh-TW": "使用您在 Kamaitachi 上的個人資料圖像。",
-                                },
-                            },
-                        ],
-                    },
-                    // ...(() => {
-                    //     return getConfig("maimai::lxns.token")
-                    //         ? [
-                    //               {
-                    //                   type: 1,
-                    //                   name: "lxns",
-                    //                   description:
-                    //                       "Get best 50 scores from LXNS.",
-                    //                   descriptionLocalizations: {
-                    //                       "zh-CN":
-                    //                           "从 落雪查分器 获取 b50 信息。",
-                    //                       "zh-TW":
-                    //                           "從 LXNS 獲取 Best 50 資料。",
-                    //                   },
-                    //                   options: [
-                    //                       {
-                    //                           type: 3,
-                    //                           name: "friendcode",
-                    //                           nameLocalizations: {
-                    //                               "zh-CN": "好友码",
-                    //                               "zh-TW": "好友代號",
-                    //                           },
-                    //                           description:
-                    //                               "You can see your friend code at https://maimai.lxns.net/user/profile.",
-                    //                           descriptionLocalizations: {
-                    //                               "zh-CN":
-                    //                                   "你可以在 https://maimai.lxns.net/user/profile 看到你的好友码。",
-                    //                               "zh-TW":
-                    //                                   "您可以在 https://maimai.lxns.net/user/profile 檢視您的好友代號。",
-                    //                           },
-                    //                       },
-                    //                       {
-                    //                           type: 3,
-                    //                           name: "theme",
-                    //                           nameLocalizations: {
-                    //                               "zh-CN": "主题",
-                    //                               "zh-TW": "主題",
-                    //                           },
-                    //                           description:
-                    //                               "Choose from a variety of themes for your Best 50 chart.",
-                    //                           descriptionLocalizations: {
-                    //                               "zh-CN":
-                    //                                   "选择 b50 图片的主题。",
-                    //                               "zh-TW":
-                    //                                   "選擇 Best 50 圖像的主題。",
-                    //                           },
-                    //                           choices: this.themes,
-                    //                       },
-                    //                       {
-                    //                           type: 5,
-                    //                           name: "use_profile_picture",
-                    //                           nameLocalizations: {
-                    //                               "zh-CN": "使用头像",
-                    //                               "zh-TW": "使用個人資料圖像",
-                    //                           },
-                    //                           description:
-                    //                               "Use your profile picture from LXNS.",
-                    //                           descriptionLocalizations: {
-                    //                               "zh-CN":
-                    //                                   "使用你在 落雪查分器 上的头像。",
-                    //                               "zh-TW":
-                    //                                   "使用您在 LXNS 上的個人資料圖像。",
-                    //                           },
-                    //                           choices: this.versions,
-                    //                       },
-                    //                   ],
-                    //               },
-                    //           ]
-                    //         : [];
-                    // })(),
-                    // ...(() => {
-                    //     return getConfig("maimai::divingFish.token")
-                    //         ? [
-                    //               {
-                    //                   type: 1,
-                    //                   name: "divingfish",
-                    //                   description:
-                    //                       "Get best 50 scores from DivingFish.",
-                    //                   descriptionLocalizations: {
-                    //                       "zh-CN":
-                    //                           "从 水鱼查分器 获取 b50 信息。",
-                    //                       "zh-TW":
-                    //                           "從 DivingFish 獲取 Best 50 資料。",
-                    //                   },
-                    //                   options: [
-                    //                       {
-                    //                           type: 3,
-                    //                           name: "username",
-                    //                           nameLocalizations: {
-                    //                               "zh-CN": "用户名",
-                    //                               "zh-TW": "使用者名稱",
-                    //                           },
-                    //                           description:
-                    //                               "Use the username you use to log in DivingFish.",
-                    //                           descriptionLocalizations: {
-                    //                               "zh-CN":
-                    //                                   "使用你用来登录水鱼查分器的用户名。",
-                    //                               "zh-TW":
-                    //                                   "使用您用來登入 DivingFish 的使用者名稱。",
-                    //                           },
-                    //                       },
-                    //                       {
-                    //                           type: 3,
-                    //                           name: "theme",
-                    //                           nameLocalizations: {
-                    //                               "zh-CN": "主题",
-                    //                               "zh-TW": "主題",
-                    //                           },
-                    //                           description:
-                    //                               "Choose from a variety of themes for your Best 50 chart.",
-                    //                           descriptionLocalizations: {
-                    //                               "zh-CN":
-                    //                                   "选择 b50 图片的主题。",
-                    //                               "zh-TW":
-                    //                                   "選擇 Best 50 圖像的主題。",
-                    //                           },
-                    //                       },
-                    //                   ],
-                    //               },
-                    //           ]
-                    //         : [];
-                    // })(),
-                    // {
-                    //     type: 1,
-                    //     name: "maishift",
-                    //     description: "Get best 50 scores from Maishift.",
-                    //     descriptionLocalizations: {
-                    //         "zh-CN": "从 Maishift 获取 b50 信息。",
-                    //         "zh-TW": "從 Maishift 獲取 Best 50 資料。",
-                    //     },
-                    //     options: [
-                    //         {
-                    //             type: 3,
-                    //             name: "username",
-                    //             nameLocalizations: {
-                    //                 "zh-CN": "用户名",
-                    //                 "zh-TW": "使用者名稱",
-                    //             },
-                    //             description: "Enter your username on Maishift.",
-                    //             descriptionLocalizations: {
-                    //                 "zh-CN": "输入您在 Maishift 上的用户名。",
-                    //                 "zh-TW":
-                    //                     "輸入您在 Maishift 上的使用者名稱。",
-                    //             },
-                    //         },
-                    //         {
-                    //             type: 3,
-                    //             name: "theme",
-                    //             nameLocalizations: {
-                    //                 "zh-CN": "主题",
-                    //                 "zh-TW": "主題",
-                    //             },
-                    //             description:
-                    //                 "Choose from a variety of themes for your Best 50 chart.",
-                    //             descriptionLocalizations: {
-                    //                 "zh-CN": "选择 b50 图片的主题。",
-                    //                 "zh-TW": "選擇 Best 50 圖像的主題。",
-                    //             },
-                    //             choices: this.themes,
-                    //         },
-                    //         {
-                    //             type: 5,
-                    //             name: "use_profile_picture",
-                    //             nameLocalizations: {
-                    //                 "zh-CN": "使用头像",
-                    //                 "zh-TW": "使用個人資料圖像",
-                    //             },
-                    //             description:
-                    //                 "Use your profile picture from Maishift.",
-                    //             descriptionLocalizations: {
-                    //                 "zh-CN": "使用你在 Maishift 上的头像。",
-                    //                 "zh-TW":
-                    //                     "使用您在 Maishift 上的個人資料圖像。",
-                    //             },
-                    //             choices: this.versions,
-                    //         },
-                    //     ],
-                    // },
-                ],
-            },
-        ];
-    }
+    static readonly data = new SlashCommandSubcommandGroupBuilder()
+        .setName("level50")
+        .setDescription("Generate a chart of your best scores in a specific level.")
+        .setDescriptionLocalizations({ "zh-CN": "生成等级牌子图片。", "zh-TW": "生成等級最高分圖像。" })
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName("kamai")
+                .setDescription("Get Level 50 scores from Kamaitachi.")
+                .setDescriptionLocalizations({ "zh-CN": "从 Kamaitachi 获取 L50 信息。", "zh-TW": "從 Kamaitachi 獲取 Level 50 資料。" })
+                .addNumberOption((option) =>
+                    option
+                        .setName("level")
+                        .setNameLocalizations({ "zh-CN": "难度", "zh-TW": "難度" })
+                        .setDescription("The target level for the Level 50 chart.")
+                        .setDescriptionLocalizations({ "zh-CN": "选择生成 L50 图片的目标难度。", "zh-TW": "選擇生成 Level 50 圖像的目標難度。" })
+                        .setRequired(true)
+                        .addChoices(this.levels),
+                )
+                .addStringOption(kamaiUser())
+                .addIntegerOption((option) =>
+                    option
+                        .setName("page")
+                        .setNameLocalizations({ "zh-CN": "分页", "zh-TW": "分頁" })
+                        .setDescription("The page number for the Level 50 chart. (50 scores per page)")
+                        .setDescriptionLocalizations({
+                            "zh-CN": "选择生成 L50 图片的页码。（每页 50 个）",
+                            "zh-TW": "選擇生成 Level 50 圖像的頁碼。（每頁 50 個）",
+                        }),
+                )
+                .addStringOption((option) =>
+                    option
+                        .setName("theme")
+                        .setNameLocalizations({ "zh-CN": "主题", "zh-TW": "主題" })
+                        .setDescription("Choose from a variety of themes for your Level 50 chart.")
+                        .setDescriptionLocalizations({ "zh-CN": "选择 L50 图片的主题。", "zh-TW": "選擇 Level 50 圖像的主題。" })
+                        .addChoices(localizedChoices(this.themes)),
+                )
+                .addBooleanOption(kamaiProfilePicture()),
+        );
 }

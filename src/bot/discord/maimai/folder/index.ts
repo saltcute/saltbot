@@ -1,11 +1,13 @@
 import {
-    type ApplicationCommandOption,
-    ApplicationCommandOptionType,
+    ActionRowBuilder,
     AttachmentBuilder,
+    type AutocompleteInteraction,
+    ButtonBuilder,
     ButtonStyle,
-    ComponentType,
-    type Interaction,
+    type ChatInputCommandInteraction,
+    type MessageComponentInteraction,
     MessageFlags,
+    SlashCommandSubcommandBuilder,
 } from "discord.js";
 import { BaseError, type DataOrError } from "maidraw";
 import { type Folder, FolderPainter, type MaimaiScoreAdapter } from "maidraw/maimai";
@@ -18,8 +20,8 @@ import { getConfig } from "@/bot/core/config";
 import { Connections } from "@/bot/core/connections";
 import { Preferences } from "@/bot/core/preferences";
 import { Util } from "@/bot/util/index";
-import { Telemetry } from "@/bot/util/telemetry";
 import { ResultTypes } from "@/bot/util/telemetry/type";
+import { localizedChoices } from "../../options";
 import { database, otogedb, otogedbIntl } from "../database";
 import { GOALS } from "./goals";
 import { findFolder, getFolder, getFolderChoices, getVariants, searchFolders } from "./registry";
@@ -85,11 +87,7 @@ export class FolderCommand {
         else return defaults;
     }
 
-    static readonly CHAT_COMMAND_HANDLER = Telemetry.discordMiddleware(async (interaction) => {
-        if (!interaction.isChatInputCommand()) return ResultTypes.IGNORED;
-        if (interaction.commandName !== "mai") return ResultTypes.IGNORED;
-        if (interaction.options.getSubcommand() !== "folder") return ResultTypes.IGNORED;
-
+    static readonly execute = async (interaction: ChatInputCommandInteraction) => {
         const folder = interaction.options.getString("folder", true);
         const goal = interaction.options.getString("goal", false);
         const definition = findFolder(folder, goal);
@@ -156,39 +154,34 @@ export class FolderCommand {
                 files: this.getAttachments(result.data),
                 components: definition.compact
                     ? [
-                          {
-                              type: 1,
-                              components: [
-                                  {
-                                      type: ComponentType.Button,
-                                      label: "View full image",
-                                      style: ButtonStyle.Primary,
-                                      customId: `maimai::folder.full.${tracker},${theme},${definition.id}`,
-                                  },
-                              ],
-                          },
+                          new ActionRowBuilder<ButtonBuilder>().addComponents(
+                              new ButtonBuilder()
+                                  .setLabel("View full image")
+                                  .setStyle(ButtonStyle.Primary)
+                                  .setCustomId(`${this.componentPrefix}${tracker},${theme},${definition.id}`),
+                          ),
                       ]
                     : [],
             });
             return ResultTypes.GENERATE_SUCCESS;
         }
-    });
+    };
 
-    static readonly BUTTON_HANDLER = Telemetry.discordMiddleware(async (interaction: Interaction) => {
-        if (!interaction.isButton()) return ResultTypes.IGNORED;
-        if (!interaction.customId.startsWith("maimai::folder.full.")) return ResultTypes.IGNORED;
+    static readonly componentPrefix = "maimai::folder.full.";
+    static readonly component = async (interaction: MessageComponentInteraction) => {
+        if (!interaction.isButton()) return;
 
-        const [trackerRaw, theme, id] = interaction.customId.replace("maimai::folder.full.", "").split(",");
+        const [trackerRaw, theme, id] = interaction.customId.slice(this.componentPrefix.length).split(",");
         const tracker = this.getChoices<Tracker | "none">(trackerRaw, [...this.DEFAULT_TRACKER_ORDER, "none"], "none");
         const definition = getFolder(id);
-        if (!definition || !theme) return ResultTypes.IGNORED;
+        if (!definition || !theme) return;
         const owner = interaction.message.interactionMetadata?.user.id;
         if (owner !== interaction.user.id) {
             await interaction.reply({
                 content: "You can't change someone else's folder.",
                 flags: [MessageFlags.Ephemeral],
             });
-            return ResultTypes.IGNORED;
+            return;
         }
         let username: string | undefined;
         if (tracker !== "none") {
@@ -198,7 +191,7 @@ export class FolderCommand {
                     content: "The tracker account used for this folder is no longer linked.",
                     flags: [MessageFlags.Ephemeral],
                 });
-                return ResultTypes.INVALID_USERNAME;
+                return;
             }
         }
 
@@ -207,7 +200,7 @@ export class FolderCommand {
         const result = await this.draw(definition, tracker, username, theme, true);
         if (result.err) {
             await Util.reportError(interaction, result.err);
-            return ResultTypes.TRACKER_BAD_RESPONSE;
+            return;
         }
         await interaction
             .editReply({
@@ -216,8 +209,7 @@ export class FolderCommand {
                 components: [],
             })
             .catch(() => {});
-        return ResultTypes.GENERATE_SUCCESS;
-    });
+    };
 
     /**
      * Draw a folder collection with the scores of `username` on `tracker`, or without scores when there is no tracker.
@@ -308,11 +300,7 @@ export class FolderCommand {
         return [definition.title, definition.plate, full && definition.compact ? "(full)" : null].filter(Boolean).join(" ");
     }
 
-    static readonly AUTOCOMPLETE_HANDLER = async (interaction: Interaction) => {
-        if (!interaction.isAutocomplete()) return;
-        if (interaction.commandName !== "mai") return;
-        if (interaction.options.getSubcommand() !== "folder") return;
-
+    static readonly autocomplete = async (interaction: AutocompleteInteraction) => {
         const focused = interaction.options.getFocused(true);
         if (focused.name === "folder") {
             await interaction.respond(
@@ -383,79 +371,48 @@ export class FolderCommand {
         },
     ];
 
-    static getCommand(): ApplicationCommandOption[] {
-        if (!getFolderChoices().length) return [];
-        return [
-            {
-                type: 1,
-                name: "folder",
-                description: "Check your progress on a folder of charts.",
-                descriptionLocalizations: {
-                    "zh-CN": "查看谱面合集的完成进度。",
-                    "zh-TW": "檢視譜面合集的完成進度。",
-                },
-                options: [
-                    {
-                        type: ApplicationCommandOptionType.String,
-                        name: "folder",
-                        nameLocalizations: {
-                            "zh-CN": "合集",
-                            "zh-TW": "合集",
-                        },
-                        description: "The folder to check.",
-                        descriptionLocalizations: {
-                            "zh-CN": "要查看的谱面合集。",
-                            "zh-TW": "要檢視的譜面合集。",
-                        },
-                        required: true,
-                        autocomplete: true,
-                    },
-                    {
-                        type: ApplicationCommandOptionType.String,
-                        name: "goal",
-                        nameLocalizations: {
-                            "zh-CN": "目标",
-                            "zh-TW": "目標",
-                        },
-                        description: "The goal to check the folder against, if it has several. (Defaults to the first one)",
-                        descriptionLocalizations: {
-                            "zh-CN": "谱面合集的完成目标，如有多个可选。（默认为第一个）",
-                            "zh-TW": "譜面合集的完成目標，如有多個可選。（預設為第一個）",
-                        },
-                        required: false,
-                        autocomplete: true,
-                    },
-                    {
-                        type: ApplicationCommandOptionType.String,
-                        name: "source",
-                        nameLocalizations: {
-                            "zh-CN": "来源",
-                            "zh-TW": "來源",
-                        },
-                        description: "The score tracker to use for the folder. (Defaults to the first linked tracker)",
-                        descriptionLocalizations: {
-                            "zh-CN": "生成图片使用的查分器。（默认为第一个已绑定的查分器）",
-                            "zh-TW": "生成圖片使用的查分器。（預設為第一個已綁定的查分器）",
-                        },
-                        choices: FolderCommand.sources,
-                        required: false,
-                    },
-                    {
-                        type: ApplicationCommandOptionType.String,
-                        name: "theme",
-                        nameLocalizations: {
-                            "zh-CN": "主题",
-                            "zh-TW": "主題",
-                        },
-                        description: "Choose from a variety of themes for your folder.",
-                        descriptionLocalizations: {
-                            "zh-CN": "选择合集图片的主题。",
-                            "zh-TW": "選擇合集圖像的主題。",
-                        },
-                        choices: FolderCommand.themes,
-                    },
-                ],
-            },
-        ];
-    }
+    static readonly enabled = getFolderChoices().length > 0;
+    static readonly data = new SlashCommandSubcommandBuilder()
+        .setName("folder")
+        .setDescription("Check your progress on a folder of charts.")
+        .setDescriptionLocalizations({ "zh-CN": "查看谱面合集的完成进度。", "zh-TW": "檢視譜面合集的完成進度。" })
+        .addStringOption((option) =>
+            option
+                .setName("folder")
+                .setNameLocalizations({ "zh-CN": "合集", "zh-TW": "合集" })
+                .setDescription("The folder to check.")
+                .setDescriptionLocalizations({ "zh-CN": "要查看的谱面合集。", "zh-TW": "要檢視的譜面合集。" })
+                .setRequired(true)
+                .setAutocomplete(true),
+        )
+        .addStringOption((option) =>
+            option
+                .setName("goal")
+                .setNameLocalizations({ "zh-CN": "目标", "zh-TW": "目標" })
+                .setDescription("The goal to check the folder against, if it has several. (Defaults to the first one)")
+                .setDescriptionLocalizations({
+                    "zh-CN": "谱面合集的完成目标，如有多个可选。（默认为第一个）",
+                    "zh-TW": "譜面合集的完成目標，如有多個可選。（預設為第一個）",
+                })
+                .setAutocomplete(true),
+        )
+        .addStringOption((option) =>
+            option
+                .setName("source")
+                .setNameLocalizations({ "zh-CN": "来源", "zh-TW": "來源" })
+                .setDescription("The score tracker to use for the folder. (Defaults to the first linked tracker)")
+                .setDescriptionLocalizations({
+                    "zh-CN": "生成图片使用的查分器。（默认为第一个已绑定的查分器）",
+                    "zh-TW": "生成圖片使用的查分器。（預設為第一個已綁定的查分器）",
+                })
+                .addChoices(localizedChoices(this.sources)),
+        )
+        .addStringOption((option) =>
+            option
+                .setName("theme")
+                .setNameLocalizations({ "zh-CN": "主题", "zh-TW": "主題" })
+                .setDescription("Choose from a variety of themes for your folder.")
+                .setDescriptionLocalizations({ "zh-CN": "选择合集图片的主题。", "zh-TW": "選擇合集圖像的主題。" })
+                .addChoices(localizedChoices(this.themes)),
+        );
 }
