@@ -1,7 +1,6 @@
 import { AttachmentBuilder, type ChatInputCommandInteraction, MessageFlags } from "discord.js";
 import type { DataOrError } from "maidraw";
 import { Best50Painter } from "maidraw/ongeki";
-import { OngekiNetAdapter } from "maidraw-gcm-net-adapter/ongeki";
 import { KamaiTachiScoreAdapter } from "maidraw-kamai-tachi-adapter/ongeki";
 import { Connections } from "@/bot/core/connections";
 import { Preferences } from "@/bot/core/preferences";
@@ -10,10 +9,10 @@ import { ResultTypes } from "@/bot/util/telemetry/type";
 import { linkPrompt } from "../../link-prompt";
 import { best50Group, best50Theme, best50User, kamaiProfilePicture, kamaiUser, localizedChoices, ongekiType } from "../../options";
 import { database, otogedb } from "../database";
+import { gcmNet } from "../gcm";
 import { LinkUserCommand } from "../link";
 
 const kamai = new KamaiTachiScoreAdapter({ database });
-const gcmNet = new OngekiNetAdapter({ database: otogedb });
 
 const painter = new Best50Painter(database);
 const otogedbPainter = new Best50Painter(otogedb);

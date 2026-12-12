@@ -17,8 +17,10 @@ import { Connections } from "@/bot/core/connections";
 import { Preferences } from "@/bot/core/preferences";
 import { Util } from "@/bot/util/index";
 import { ResultTypes } from "@/bot/util/telemetry/type";
+import { getGcmChart } from "../../gcm-chart";
 import { best50Theme, chartSource, chartSubcommand, localizedChoices } from "../../options";
-import { database } from "../database";
+import { database, otogedb, otogedbIntl } from "../database";
+import { gcmNet, gcmNetIntl } from "../gcm";
 import { maishift, maishiftEnabled } from "../maishift";
 
 const painter = new ChartPainter(database);
@@ -38,11 +40,8 @@ export class ChartQueryCommand {
 
         const song = interaction.options.getInteger("song", true);
         const saved = await Preferences.get(interaction.user.id, { game: "mai", command: "chart" });
-        const tracker = this.getChoices<"kamai" | "maishift" | "lxns" | "divingfish" | "none">(
-            interaction.options.getString("source", false) ?? saved.source,
-            maishiftEnabled ? ["kamai", "maishift", "lxns", "none"] : ["kamai", "lxns", "none"],
-            "kamai",
-        );
+        const requestedSource = interaction.options.getString("source", false) ?? saved.source;
+        const tracker = this.sources.find((source) => source.value === requestedSource)?.value ?? "kamai";
         const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
         const region = this.getChoices<"DX" | "EX" | "CN">(
             interaction.options.getString("region", false) ?? saved.region,
@@ -51,6 +50,7 @@ export class ChartQueryCommand {
                 switch (tracker) {
                     case "lxns":
                         return "CN";
+                    case "gcm-net-intl":
                     case "maishift":
                         return "EX";
                     default:
@@ -75,20 +75,30 @@ export class ChartQueryCommand {
             default:
                 source = null;
         }
-        let username = "";
-        if (tracker !== "none") {
-            const dbUsername = await Connections.getLink(interaction.user.id, tracker);
-            if (dbUsername) username = dbUsername;
-        }
-        const chart = this.getChartsBySongId(song);
-        if (chart == null) {
+        const username = tracker === "none" ? undefined : await Connections.getLink(interaction.user.id, tracker);
+        const charts = this.getChartsBySongId(song);
+        if (!charts?.length) {
             await interaction.editReply({
                 content: `Failed to find a chart with ID ${song}.`,
             });
             return ResultTypes.INVALID_INPUT;
         }
         let result: DataOrError<Buffer>;
-        if (source && username) {
+        if (tracker === "gcm-net" || tracker === "gcm-net-intl") {
+            const netDatabase = tracker === "gcm-net" ? otogedb : otogedbIntl;
+            const adapter = tracker === "gcm-net" ? gcmNet : gcmNetIntl;
+            const player = await getGcmChart(
+                interaction,
+                tracker,
+                username,
+                charts,
+                (entry, level) => netDatabase.searchChart({ title: entry.title, difficulty: entry.difficulty, level, type: entry.type }),
+                adapter,
+            );
+            if (typeof player === "string") return player;
+            const { profilePicture, ...scores } = player;
+            result = await painter.draw({ ...scores, chartIdentifier: song.toString() }, { theme, profilePicture, region });
+        } else if (source && username) {
             result = await painter.drawWithScoreSource(
                 source,
                 { username, chartIdentifier: song.toString() },
@@ -264,7 +274,7 @@ export class ChartQueryCommand {
 
     static readonly sources = [
         { name: "Kamaitachi", value: "kamai" },
-        ...(maishiftEnabled ? [{ name: "Maishift", value: "maishift" }] : []),
+        ...(maishiftEnabled ? [{ name: "Maishift", value: "maishift" as const }] : []),
         {
             name: "LXNS",
             value: "lxns",
@@ -274,6 +284,16 @@ export class ChartQueryCommand {
             },
         },
         {
+            name: "maimai DX NET (Japan)",
+            value: "gcm-net",
+            nameLocalizations: { "zh-CN": "maimai DX NET（日服）", "zh-TW": "maimai DX NET（日本）" },
+        },
+        {
+            name: "maimai DX NET (International)",
+            value: "gcm-net-intl",
+            nameLocalizations: { "zh-CN": "maimai DX NET（国际服）", "zh-TW": "maimai DX NET（國際）" },
+        },
+        {
             name: "None",
             nameLocalizations: {
                 "zh-CN": "无",
@@ -281,7 +301,7 @@ export class ChartQueryCommand {
             },
             value: "none",
         },
-    ];
+    ] as const;
 
     static readonly themes = [
         {

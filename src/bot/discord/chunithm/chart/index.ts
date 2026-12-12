@@ -17,8 +17,10 @@ import { Connections } from "@/bot/core/connections";
 import { Preferences } from "@/bot/core/preferences";
 import { Util } from "@/bot/util/index";
 import { ResultTypes } from "@/bot/util/telemetry/type";
+import { getGcmChart } from "../../gcm-chart";
 import { best50Theme, chartSource, chartSubcommand, chunithmType, localizedChoices } from "../../options";
-import { database } from "../database";
+import { database, otogedb, otogedbIntl } from "../database";
+import { gcmNet, gcmNetIntl } from "../gcm";
 
 const painter = new ChartPainter(database);
 
@@ -38,31 +40,14 @@ export class ChartQueryCommand {
 
         const song = interaction.options.getInteger("song", true);
         const saved = await Preferences.get(interaction.user.id, { game: "chu", command: "chart" });
-        const tracker = this.getChoices<"kamai" | "lxns-chuni" | "divingfish" | "none">(
-            interaction.options.getString("source", false) ?? saved.source,
-            ["kamai", "lxns-chuni", "none"],
-            "kamai",
-        );
+        const requestedSource = interaction.options.getString("source", false) ?? saved.source;
+        const tracker = this.sources.find((source) => source.value === requestedSource)?.value ?? "kamai";
         const type = this.getChoices<"new" | "recents">(
             interaction.options.getString("type", false) ?? saved.type,
             ["new", "recents"],
             this.DEFAULT_RATING_ALOGRITHM,
         );
         const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
-        // const region = this.getChoices<"DX" | "EX" | "CN">(
-        //     interaction.options.getString("region", false),
-        //     ["DX", "EX", "CN"],
-        //     (() => {
-        //         switch (tracker) {
-        //             case "lxns-chuni":
-        //                 return "CN";
-        //             case "kamai":
-        //             case "none":
-        //             default:
-        //                 return "DX";
-        //         }
-        //     })()
-        // );
         let source: ChunithmScoreAdapter | null;
         switch (tracker) {
             case "kamai":
@@ -77,20 +62,34 @@ export class ChartQueryCommand {
             default:
                 source = null;
         }
-        let username = "";
-        if (tracker !== "none") {
-            const dbUsername = await Connections.getLink(interaction.user.id, tracker);
-            if (dbUsername) username = dbUsername;
-        }
-        const chart = this.getChartsBySongId(song);
-        if (chart == null) {
+        const username = tracker === "none" ? undefined : await Connections.getLink(interaction.user.id, tracker);
+        const charts = this.getChartsBySongId(song);
+        if (!charts?.length) {
             await interaction.editReply({
                 content: `Failed to find a chart with ID ${song}.`,
             });
             return ResultTypes.INVALID_INPUT;
         }
         let result: DataOrError<Buffer>;
-        if (source && username) {
+        if (tracker === "gcm-net" || tracker === "gcm-net-intl") {
+            const netDatabase = tracker === "gcm-net" ? otogedb : otogedbIntl;
+            const adapter = tracker === "gcm-net" ? gcmNet : gcmNetIntl;
+            const player = await getGcmChart(
+                interaction,
+                tracker,
+                username,
+                charts,
+                (entry, level) => netDatabase.searchChart({ title: entry.title, difficulty: entry.difficulty, level }),
+                adapter,
+                type,
+            );
+            if (typeof player === "string") return player;
+            const { profilePicture, ...scores } = player;
+            result = await painter.draw(
+                { ...scores, chartIdentifier: song.toString(), type },
+                { theme, profilePicture, region: tracker === "gcm-net-intl" ? "INT" : "JPN" },
+            );
+        } else if (source && username) {
             result = await painter.drawWithScoreSource(
                 source,
                 {
@@ -251,6 +250,12 @@ export class ChartQueryCommand {
                 "zh-TW": "LXNS",
             },
         },
+        { name: "CHUNITHM-NET (Japan)", value: "gcm-net", nameLocalizations: { "zh-CN": "CHUNITHM-NET（日服）", "zh-TW": "CHUNITHM-NET（日本）" } },
+        {
+            name: "CHUNITHM-NET (International)",
+            value: "gcm-net-intl",
+            nameLocalizations: { "zh-CN": "CHUNITHM-NET（国际服）", "zh-TW": "CHUNITHM-NET（國際）" },
+        },
         {
             name: "None",
             nameLocalizations: {
@@ -259,7 +264,7 @@ export class ChartQueryCommand {
             },
             value: "none",
         },
-    ];
+    ] as const;
 
     static readonly themes = [
         {

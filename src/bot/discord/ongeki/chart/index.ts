@@ -15,8 +15,10 @@ import { Connections } from "@/bot/core/connections";
 import { Preferences } from "@/bot/core/preferences";
 import { Util } from "@/bot/util/index";
 import { ResultTypes } from "@/bot/util/telemetry/type";
+import { getGcmChart } from "../../gcm-chart";
 import { best50Theme, chartSource, chartSubcommand, localizedChoices, ongekiType } from "../../options";
-import { database } from "../database";
+import { database, otogedb } from "../database";
+import { gcmNet } from "../gcm";
 
 const painter = new ChartPainter(database);
 
@@ -36,27 +38,14 @@ export class ChartQueryCommand {
 
         const song = interaction.options.getInteger("song", true);
         const saved = await Preferences.get(interaction.user.id, { game: "geki", command: "chart" });
-        const tracker = this.getChoices<"kamai" | "none">(interaction.options.getString("source", false) ?? saved.source, ["kamai", "none"], "kamai");
+        const requestedSource = interaction.options.getString("source", false) ?? saved.source;
+        const tracker = this.sources.find((source) => source.value === requestedSource)?.value ?? "kamai";
         const type = this.getChoices<"refresh" | "classic">(
             interaction.options.getString("type", false) ?? saved.type,
             ["refresh", "classic"],
             this.DEFAULT_RATING_ALOGRITHM,
         );
         const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
-        // const region = this.getChoices<"DX" | "EX" | "CN">(
-        //     interaction.options.getString("region", false),
-        //     ["DX", "EX", "CN"],
-        //     (() => {
-        //         switch (tracker) {
-        //             case "lxns-chuni":
-        //                 return "CN";
-        //             case "kamai":
-        //             case "none":
-        //             default:
-        //                 return "DX";
-        //         }
-        //     })()
-        // );
         let source: OngekiScoreAdapter | null;
         switch (tracker) {
             case "kamai":
@@ -65,20 +54,29 @@ export class ChartQueryCommand {
             default:
                 source = null;
         }
-        let username = "";
-        if (tracker !== "none") {
-            const dbUsername = await Connections.getLink(interaction.user.id, tracker);
-            if (dbUsername) username = dbUsername;
-        }
-        const chart = this.getChartsBySongId(song);
-        if (chart == null) {
+        const username = tracker === "none" ? undefined : await Connections.getLink(interaction.user.id, tracker);
+        const charts = this.getChartsBySongId(song);
+        if (!charts?.length) {
             await interaction.editReply({
                 content: `Failed to find a chart with ID ${song}.`,
             });
             return ResultTypes.INVALID_INPUT;
         }
         let result: DataOrError<Buffer>;
-        if (source && username) {
+        if (tracker === "gcm-net") {
+            const player = await getGcmChart(
+                interaction,
+                tracker,
+                username,
+                charts,
+                (entry, level) => otogedb.searchChart({ title: entry.title, difficulty: entry.difficulty, level }),
+                gcmNet,
+                type,
+            );
+            if (typeof player === "string") return player;
+            const { profilePicture, ...scores } = player;
+            result = await painter.draw({ ...scores, chartIdentifier: song.toString(), type }, { theme, profilePicture });
+        } else if (source && username) {
             result = await painter.drawWithScoreSource(
                 source,
                 {
@@ -236,6 +234,7 @@ export class ChartQueryCommand {
 
     static readonly sources = [
         { name: "Kamaitachi", value: "kamai" },
+        { name: "オンゲキ-NET (Japan)", value: "gcm-net", nameLocalizations: { "zh-CN": "オンゲキ-NET（日服）", "zh-TW": "オンゲキ-NET（日本）" } },
         {
             name: "None",
             nameLocalizations: {
@@ -244,7 +243,7 @@ export class ChartQueryCommand {
             },
             value: "none",
         },
-    ];
+    ] as const;
 
     static readonly themes = [
         {

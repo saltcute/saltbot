@@ -1,7 +1,6 @@
 import { AttachmentBuilder, type ChatInputCommandInteraction, MessageFlags } from "discord.js";
 import type { DataOrError } from "maidraw";
 import { BestPainter } from "maidraw/chunithm";
-import { ChunithmNetAdapter, ChunithmNetEngAdapter } from "maidraw-gcm-net-adapter/chunithm";
 import { KamaiTachiScoreAdapter } from "maidraw-kamai-tachi-adapter/chunithm";
 import { LxnsScoreAdapter } from "maidraw-lxns-adapter/chunithm";
 import { getConfig } from "@/bot/core/config";
@@ -12,6 +11,7 @@ import { ResultTypes } from "@/bot/util/telemetry/type";
 import { linkPrompt } from "../../link-prompt";
 import { best50Group, best50Theme, best50User, chunithmType, kamaiProfilePicture, kamaiUser, localizedChoices, lxnsFriendCode } from "../../options";
 import { database, otogedb, otogedbIntl } from "../database";
+import { gcmNet, gcmNetIntl } from "../gcm";
 import { LinkUserCommand } from "../link";
 
 const kamai = new KamaiTachiScoreAdapter({ database });
@@ -19,8 +19,6 @@ const lxns = new LxnsScoreAdapter({
     auth: getConfig("maimai::lxns.token"),
     database,
 });
-const gcmNet = new ChunithmNetAdapter({ database: otogedb });
-const gcmNetIntl = new ChunithmNetEngAdapter({ database: otogedbIntl });
 
 const painter = new BestPainter(database);
 const otogeDbPainter = new BestPainter(otogedb);

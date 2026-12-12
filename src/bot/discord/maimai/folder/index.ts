@@ -11,7 +11,6 @@ import {
 } from "discord.js";
 import { BaseError, type DataOrError } from "maidraw";
 import { type Folder, FolderPainter, type MaimaiScoreAdapter } from "maidraw/maimai";
-import { MaimaiDxNetAdapter, MaimaiDxNetEngAdapter } from "maidraw-gcm-net-adapter/maimai";
 import { KamaiTachiScoreAdapter } from "maidraw-kamai-tachi-adapter/maimai";
 import { LxnsScoreAdapter } from "maidraw-lxns-adapter/maimai";
 import sharp from "sharp";
@@ -22,6 +21,7 @@ import { Util } from "@/bot/util/index";
 import { ResultTypes } from "@/bot/util/telemetry/type";
 import { localizedChoices } from "../../options";
 import { database, otogedb, otogedbIntl } from "../database";
+import { gcmNet, gcmNetIntl } from "../gcm";
 import { maishift, maishiftEnabled } from "../maishift";
 import { GOALS } from "./goals";
 import { findFolder, getFolder, getFolderChoices, getVariants, searchFolders } from "./registry";
@@ -35,8 +35,6 @@ const lxns = new LxnsScoreAdapter({
     database,
 });
 const kamai = new KamaiTachiScoreAdapter({ database });
-const gcmNet = new MaimaiDxNetAdapter({ database: otogedb });
-const gcmNetIntl = new MaimaiDxNetEngAdapter({ database: otogedbIntl });
 
 /**
  * Folders are resolved against the database the score adapter uses, as scores are matched to charts by identifier.

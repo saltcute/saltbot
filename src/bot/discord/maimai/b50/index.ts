@@ -1,7 +1,6 @@
 import { AttachmentBuilder, type AutocompleteInteraction, type ChatInputCommandInteraction, MessageFlags } from "discord.js";
 import { BaseError, type DataOrError } from "maidraw";
 import { Best50Painter } from "maidraw/maimai";
-import { MaimaiDxNetAdapter, MaimaiDxNetEngAdapter } from "maidraw-gcm-net-adapter/maimai";
 import { KamaiTachiScoreAdapter } from "maidraw-kamai-tachi-adapter/maimai";
 import { LxnsScoreAdapter } from "maidraw-lxns-adapter/maimai";
 import { getConfig } from "@/bot/core/config";
@@ -21,6 +20,7 @@ import {
     maishiftUsername,
 } from "../../options";
 import { database, otogedb, otogedbIntl } from "../database";
+import { gcmNet, gcmNetIntl } from "../gcm";
 import { LinkUserCommand } from "../link";
 import { maishift, maishiftEnabled } from "../maishift";
 
@@ -29,8 +29,6 @@ const lxns = new LxnsScoreAdapter({
     database,
 });
 const kamai = new KamaiTachiScoreAdapter({ database });
-const gcmNet = new MaimaiDxNetAdapter({ database: otogedb });
-const gcmNetIntl = new MaimaiDxNetEngAdapter({ database: otogedbIntl });
 // const divingfish = new MaiDraw.Maimai.Adapters.DivingFish({
 //     auth: getConfig("maimai::divingFish.token"),
 // });

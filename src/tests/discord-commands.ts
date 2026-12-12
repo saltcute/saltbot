@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { ChatInputCommandInteraction } from "discord.js";
 import { type Interaction, MessageFlags, SlashCommandBuilder, SlashCommandSubcommandBuilder, SlashCommandSubcommandGroupBuilder } from "discord.js";
 import { Preferences } from "@/bot/core/preferences";
 import { createCommandHandler } from "@/bot/discord/command-handler";
+import { getGcmChart } from "@/bot/discord/gcm-chart";
 import { linkPrompt } from "@/bot/discord/link-prompt";
 import { LinkUserCommand } from "@/bot/discord/maimai/link";
 import { best50Theme, localizedChoices } from "@/bot/discord/options";
@@ -121,4 +123,43 @@ test("themes default to the newest choice unless explicitly selected or saved", 
     assert.equal(Preferences.theme(null, "removed", themes), "latest");
     assert.equal(Preferences.theme(null, "older", themes), "older");
     assert.equal(Preferences.theme("latest", "older", themes), "latest");
+});
+
+test("GCM chart scores use the regional song ID and preserve the selected rating mode", async () => {
+    const charts = [
+        { artist: "Artist", level: "10", internalLevel: 10.2 },
+        { artist: "Artist", level: "13+" },
+    ];
+    const adapter = {
+        maintenanceSchedule: { isMaintenance: () => false },
+        allNetMaintenanceError: { getDiscordMarkdownContent: () => "Maintenance" },
+        async getPlayerInfo(_username: string, mode: string) {
+            assert.equal(mode, "new");
+            return { data: { name: "Player", rating: 15 } };
+        },
+        async getPlayerScore(_username: string, id: string) {
+            assert.equal(id, "regional-id");
+            return { data: { master: 100 } };
+        },
+        async getPlayerProfilePicture() {
+            return { data: Buffer.from("image") };
+        },
+    };
+    const search = async (_chart: { artist: string }, level: number) => ({
+        data:
+            level === 10.2
+                ? []
+                : [{ chart: { identifier: "other-id", artist: "Other" } }, { chart: { identifier: "regional-id", artist: "Artist" } }],
+    });
+    const replies: string[] = [];
+    const command = interaction("chat", "chu chart", {
+        editReply: async ({ content }: { content: string }) => replies.push(content),
+    }) as ChatInputCommandInteraction;
+    const read = (username?: string) => getGcmChart(command, "gcm-net-intl", username, charts, search, adapter, "new");
+    assert.equal(await read(), ResultTypes.INVALID_USERNAME);
+    assert.match(replies[0], /chu link gcm-net-intl/);
+    assert.deepEqual(await read("linked"), { username: "Player", rating: 15, scores: { master: 100 }, profilePicture: Buffer.from("image") });
+    adapter.maintenanceSchedule.isMaintenance = () => true;
+    assert.equal(await read("linked"), ResultTypes.ERROR);
+    assert.equal(replies.at(-1), "Maintenance");
 });

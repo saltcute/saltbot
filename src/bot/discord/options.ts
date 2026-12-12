@@ -9,8 +9,8 @@ import {
 import snakecaseKeys from "snakecase-keys";
 
 // Config menus use camelCase, while builder choices use the Discord API field name.
-export function localizedChoices(choices: { name: string; value: string; nameLocalizations?: LocalizationMap }[]) {
-    return snakecaseKeys(choices, { deep: false });
+export function localizedChoices(choices: readonly { name: string; value: string; nameLocalizations?: LocalizationMap }[]) {
+    return snakecaseKeys([...choices], { deep: false });
 }
 
 export function best50Theme() {
