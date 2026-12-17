@@ -61,6 +61,7 @@ export interface FolderDefinition {
     lamp: FolderLamp;
     check?: Folder["check"];
     folders: FolderEntry[];
+    themeVersion?: string;
     /**
      * Other names the collection can be searched by. Never displayed.
      */

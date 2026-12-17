@@ -76,7 +76,8 @@ export class Preferences {
         if (selected) return selected;
         // ONGEKI acts share their parent version's theme.
         const base = version?.replace(/act\d+$/, "");
-        return (base && Preferences.pick(`${base}-landscape`, themes)) || themes[0].value;
+        if (!base) return themes[0].value;
+        return Preferences.pick(`${base}-landscape`, themes) ?? Preferences.pick(base, themes) ?? themes[0].value;
     }
 
     static flag(value: PreferenceValue | undefined): boolean | undefined {

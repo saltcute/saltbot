@@ -6,6 +6,8 @@ import { Preferences } from "@/bot/core/preferences";
 import { createCommandHandler } from "@/bot/discord/command-handler";
 import { getGcmChart } from "@/bot/discord/gcm-chart";
 import { linkPrompt } from "@/bot/discord/link-prompt";
+import { versionFolders } from "@/bot/discord/maimai/folder/helpers";
+import { folderThemes } from "@/bot/discord/maimai/folder/themes";
 import { LinkUserCommand } from "@/bot/discord/maimai/link";
 import { best50Theme, localizedChoices } from "@/bot/discord/options";
 import { Telemetry } from "@/bot/util/telemetry";
@@ -123,6 +125,17 @@ test("commands without a version use the latest theme unless explicitly selected
     assert.equal(Preferences.theme(null, "removed", themes), "latest");
     assert.equal(Preferences.theme(null, "older", themes), "older");
     assert.equal(Preferences.theme("latest", "older", themes), "latest");
+});
+
+test("maimai folder themes match the release across regions unless selected or saved", () => {
+    const folders = versionFolders({ id: "version-prism-plus", version: "PRiSM PLUS", plate: "彩", songs: [], goals: ["sss", "fc"] });
+    for (const { themeVersion } of folders) {
+        assert.equal(Preferences.theme(null, undefined, folderThemes, themeVersion), "jp-prismplus");
+        assert.equal(Preferences.theme(null, "removed", folderThemes, themeVersion), "jp-prismplus");
+        assert.equal(Preferences.theme(null, "cn-2027", folderThemes, themeVersion), "cn-2027");
+        assert.equal(Preferences.theme("jp-circle", "cn-2027", folderThemes, themeVersion), "jp-circle");
+    }
+    assert.equal(Preferences.theme(null, undefined, folderThemes, "jp-buddies"), "jp-magical");
 });
 
 test("Best 50 uses the matching version theme before falling back to the latest", () => {

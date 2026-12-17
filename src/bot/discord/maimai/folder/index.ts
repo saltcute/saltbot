@@ -26,6 +26,7 @@ import { maishift, maishiftEnabled } from "../maishift";
 import { GOALS } from "./goals";
 import { findFolder, getFolder, getFolderChoices, getVariants, searchFolders } from "./registry";
 import { resolveFolder } from "./resolve";
+import { folderThemes } from "./themes";
 import type { DatabaseKey, FolderDefinition } from "./types";
 
 type Tracker = "kamai" | "maishift" | "lxns" | "gcm-net" | "gcm-net-intl";
@@ -100,7 +101,7 @@ export class FolderCommand {
             return ResultTypes.INVALID_INPUT;
         }
         const saved = await Preferences.get(interaction.user.id, { game: "mai", command: "folder" });
-        const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes);
+        const theme = Preferences.theme(interaction.options.getString("theme", false), saved.theme, this.themes, definition.themeVersion);
 
         const requested = interaction.options.getString("source", false) ?? Preferences.pick(saved.source, this.sources) ?? null;
         let tracker: Tracker | "none";
@@ -358,16 +359,7 @@ export class FolderCommand {
         },
     ];
 
-    static readonly themes = [
-        {
-            name: "maimai でらっくす MAGiCAL (Japan)",
-            nameLocalizations: {
-                "zh-CN": "maimai でらっくす MAGiCAL（日服）",
-                "zh-TW": "maimai でらっくす MAGiCAL（日本）",
-            },
-            value: "jp-magical",
-        },
-    ];
+    static readonly themes = folderThemes;
 
     static readonly enabled = getFolderChoices().length > 0;
     static readonly data = new SlashCommandSubcommandBuilder()

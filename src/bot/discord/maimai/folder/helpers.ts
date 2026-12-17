@@ -1,5 +1,6 @@
 import { Difficulty, type Type } from "gcm-database/maimai";
 import { GOALS, type GoalKey } from "./goals";
+import { versionTheme } from "./themes";
 import type { ChartRef, FolderDefinition, FolderEntry, Region, SongRef } from "./types";
 
 const DIFFICULTIES = [Difficulty.BASIC, Difficulty.ADVANCED, Difficulty.EXPERT, Difficulty.MASTER, Difficulty.RE_MASTER];
@@ -120,6 +121,7 @@ export function versionFolders(options: {
         withGoals(
             {
                 id: `${options.id}-${region}`,
+                themeVersion: versionTheme(options.version),
                 title: `${title} (${REGIONS[region].name})`,
                 groupTitle: `${title} ${options.plate} (${REGIONS[region].name})`,
                 folders: byLevel(regions[region]),
