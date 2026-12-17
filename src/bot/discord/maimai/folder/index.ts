@@ -194,20 +194,27 @@ export class FolderCommand {
             }
         }
 
-        // Remove the button first, so it cannot be clicked again while the full image is drawn.
-        await interaction.update({ components: [] });
-        const result = await this.draw(definition, tracker, username, theme, true);
-        if (result.err) {
-            await Util.reportError(interaction, result.err);
-            return;
-        }
-        await interaction
-            .editReply({
+        const button = ButtonBuilder.from(interaction.component).setLabel("Generating...").setDisabled(true);
+        await interaction.update({ components: [new ActionRowBuilder<ButtonBuilder>().addComponents(button)] });
+
+        let completed = false;
+        try {
+            const result = await this.draw(definition, tracker, username, theme, true);
+            if (result.err) {
+                await Util.reportError(interaction, result.err);
+                return;
+            }
+            await interaction.editReply({
                 content: this.getContent(definition, true),
                 files: this.getAttachments(result.data),
                 components: [],
-            })
-            .catch(() => {});
+            });
+            completed = true;
+        } finally {
+            if (!completed) {
+                await interaction.editReply({ components: interaction.message.components }).catch(() => {});
+            }
+        }
     };
 
     /**
